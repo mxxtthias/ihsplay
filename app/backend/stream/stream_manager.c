@@ -314,7 +314,11 @@ static void session_finalized(IHS_Session *session, void *context) {
  * become a setting once it has proven itself.
  */
 #ifndef STREAM_BITRATE_KBPS
-#define STREAM_BITRATE_KBPS 20000
+#define STREAM_BITRATE_KBPS 12000
+#endif
+
+#ifndef STREAM_KEEP_PLAYING_AFTER_LOSS
+#define STREAM_KEEP_PLAYING_AFTER_LOSS 1
 #endif
 
 static void session_configuring(IHS_Session *session, IHS_SessionConfig *config, void *context) {
@@ -331,7 +335,7 @@ static void session_configuring(IHS_Session *session, IHS_SessionConfig *config,
     config->maxWidth = 1920;
     config->maxHeight = 1080;
     config->maxFramerate = 60;
-    config->keepPlayingAfterLoss = false;
+    config->keepPlayingAfterLoss = STREAM_KEEP_PLAYING_AFTER_LOSS != 0;
     commons_log_info("StreamManager", "Session config: hevc=%d fec=%d quality=%d bitrate=%d kbps max=%dx%d@%d fps"
                                       " keepPlaying=%d",
                      config->enableHevc, config->enableFec, config->quality, config->bitrateKbps, config->maxWidth,
