@@ -37,7 +37,10 @@ option(IHSPLAY_WIP_FEATURES "Enable Work-in-Progress Features" OFF)
 option(IHSPLAY_FEATURE_FORCE_FULLSCREEN "Force full screen mode" OFF)
 
 # Bitrate asked of Steam in kbit/s: 20000 fixed, -1 Steam decides, -2 adaptive (see stream_manager.c)
-set(STREAM_BITRATE_KBPS "20000" CACHE STRING "Streaming bitrate in kbit/s (-2 = adaptive)")
+set(STREAM_BITRATE_KBPS "12000" CACHE STRING "Streaming bitrate in kbit/s (-2 = adaptive)")
+# 1: after a lost video frame keep decoding (the picture may smear until the next keyframe) instead of freezing
+# until a keyframe arrives. 0: freeze until the keyframe.
+set(STREAM_KEEP_PLAYING_AFTER_LOSS "1" CACHE STRING "Keep decoding after a lost video frame (1/0)")
 
 set(IHSPLAY_FEATURE_LIBCEC ON)
 
@@ -119,7 +122,8 @@ set(CMAKE_C_STANDARD 11)
 
 add_subdirectory(app)
 target_include_directories(ihsplay PRIVATE app)
-target_compile_definitions(ihsplay PRIVATE STREAM_BITRATE_KBPS=${STREAM_BITRATE_KBPS})
+target_compile_definitions(ihsplay PRIVATE STREAM_BITRATE_KBPS=${STREAM_BITRATE_KBPS}
+        STREAM_KEEP_PLAYING_AFTER_LOSS=${STREAM_KEEP_PLAYING_AFTER_LOSS})
 
 # app/util/applog.c copies every commons log message into a log file the user can read. Wrapping the one function
 # they all end in avoids patching the commons submodule.
