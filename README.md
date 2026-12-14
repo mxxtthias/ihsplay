@@ -8,7 +8,7 @@
 ```
 
 IHSplay is an SDL2 based Steam Link Client, primarily targeting webOS TV
-and Raspberry Pi.
+and Raspberry Pi. 
 
 The application will be providing a TV remote / gamepad friendly UI, and
 low latency video / audio output, as well as generic mouse / keyboard /
