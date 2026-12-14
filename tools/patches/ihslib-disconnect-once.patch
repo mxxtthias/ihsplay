@@ -1,0 +1,27 @@
+diff --git a/src/session/channels/ch_discovery.c b/src/session/channels/ch_discovery.c
+index 4674fdf..8f0dba9 100644
+--- a/src/session/channels/ch_discovery.c
++++ b/src/session/channels/ch_discovery.c
+@@ -39,6 +39,8 @@
+ typedef struct {
+     IHS_SessionChannel base;
+     IHS_TimerTask *disconnectTimerTask;
++    /* Set by the first IHS_SessionChannelDiscoveryDisconnect; later calls do nothing. */
++    bool disconnectStarted;
+ } DiscoveryChannel;
+ 
+ static void OnDiscoveryDeinit(IHS_SessionChannel *channel);
+@@ -74,6 +76,13 @@ IHS_SessionChannel *IHS_SessionChannelDiscoveryCreate(IHS_Session *session) {
+ 
+ void IHS_SessionChannelDiscoveryDisconnect(IHS_SessionChannel *channel) {
+     DiscoveryChannel *discoveryCh = (DiscoveryChannel *) channel;
++    /* Only one disconnect timer may exist. IHS_SessionDisconnect is called from several threads (the app, the
++     * audio and video workers on a decoder error), and a second task would overwrite disconnectTimerTask: the
++     * first one then isn't stopped in OnDiscoveryDeinit, and the timer thread runs DisconnectTimerRun on a
++     * channel that was already freed. */
++    if (__atomic_exchange_n(&discoveryCh->disconnectStarted, true, __ATOMIC_ACQ_REL)) {
++        return;
++    }
+     discoveryCh->disconnectTimerTask = IHS_TimerTaskStart(channel->session->timers, DisconnectTimerRun,
+                                                           DisconnectTimerEnd, 0, channel);
+ }
