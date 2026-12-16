@@ -278,7 +278,7 @@ static void session_disconnected_main(const IHS_SessionInfo *info, bool requeste
     if (!requested) {
         static const char *btn_txts_ok[] = {"OK", ""};
         static const char *btn_txts_reconnect[] = {"Reconnect", "Close", ""};
-        char text[768];
+        char text[1280];
         const char *host_name = fragment->args.host.hostname;
         if (timed_out) {
             snprintf(text, sizeof(text), "Lost the connection to %s: it stopped responding. Check the Wi-Fi.",
@@ -293,6 +293,11 @@ static void session_disconnected_main(const IHS_SessionInfo *info, bool requeste
         if (applog_recent_issues(issues, sizeof(issues), 20) > 0) {
             size_t used = strlen(text);
             snprintf(text + used, sizeof(text) - used, "\n\nLast problems:\n%s", issues);
+        }
+        char stats[320];
+        if (applog_last_stats(stats, sizeof(stats)) > 0) {
+            size_t used = strlen(text);
+            snprintf(text + used, sizeof(text) - used, "\n\nLast stats: %s", stats);
         }
         // A session without a key (debug builds only) has nothing to reconnect to
         bool can_reconnect = fragment->args.session.sessionKeyLen > 0;
