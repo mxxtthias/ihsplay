@@ -4,8 +4,9 @@
   "main": "ihsplay",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
-  "iconColor": "#ffffff",
-  "title": "IHSplay",
+  "splashBackground": "splash.png",
+  "iconColor": "#1a2a4c",
+  "title": "Steam Link",
   "version": "@PROJECT_VERSION@",
   "requiredPermissions": [
     "settings",
