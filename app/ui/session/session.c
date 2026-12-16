@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "session.h"
 #include "ihslib.h"
 #include "ui/app_ui.h"
@@ -13,6 +14,7 @@
 #include "connection_progress.h"
 #include "backend/input_manager.h"
 #include "logging.h"
+#include "util/applog.h"
 #include "config.h"
 #include "ui/connection/connection_fragment.h"
 
@@ -276,13 +278,21 @@ static void session_disconnected_main(const IHS_SessionInfo *info, bool requeste
     if (!requested) {
         static const char *btn_txts_ok[] = {"OK", ""};
         static const char *btn_txts_reconnect[] = {"Reconnect", "Close", ""};
-        char text[160];
+        char text[768];
         const char *host_name = fragment->args.host.hostname;
         if (timed_out) {
             snprintf(text, sizeof(text), "Lost the connection to %s: it stopped responding. Check the Wi-Fi.",
                      host_name);
         } else {
-            snprintf(text, sizeof(text), "%s ended the stream.", host_name);
+            // ihslib also ends the session itself (decoder error, data channel failure), and the app can't tell that
+            // from the host closing it, so the last warnings are shown to say what happened.
+            snprintf(text, sizeof(text), "The stream with %s ended (the host closed it, or an error on this TV).",
+                     host_name);
+        }
+        char issues[400];
+        if (applog_recent_issues(issues, sizeof(issues), 20) > 0) {
+            size_t used = strlen(text);
+            snprintf(text + used, sizeof(text) - used, "\n\nLast problems:\n%s", issues);
         }
         // A session without a key (debug builds only) has nothing to reconnect to
         bool can_reconnect = fragment->args.session.sessionKeyLen > 0;
