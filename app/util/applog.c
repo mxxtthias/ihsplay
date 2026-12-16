@@ -250,6 +250,9 @@ static void log_locked(commons_log_level level, const char *tag, const char *lin
     last_line_ms = now;
 }
 
+#define APPLOG_STATS_LEN 320
+static char stats_line[APPLOG_STATS_LEN];
+
 /*
  * The last few warnings and errors, kept in memory so the app can show why a stream ended without the user having
  * to find the log file. Newest entry at issues_next - 1.
@@ -291,6 +294,16 @@ static void issue_record_locked(const char *tag, const char *body, size_t body_l
     snprintf(issues[issues_next].text, sizeof(issues[issues_next].text), "%s", text);
     issues[issues_next].ms = now;
     issues_next = (issues_next + 1) % APPLOG_ISSUES;
+}
+
+int applog_last_stats(char *out, size_t size) {
+    if (out == NULL || size == 0) {
+        return 0;
+    }
+    pthread_mutex_lock(&lock);
+    snprintf(out, size, "%s", stats_line);
+    pthread_mutex_unlock(&lock);
+    return out[0] != '\0' ? 1 : 0;
 }
 
 int applog_recent_issues(char *out, size_t size, int max_age_s) {
@@ -344,6 +357,17 @@ void __wrap_commons_log_vprintf(commons_log_level level, const char *tag, const 
     if (level <= COMMONS_LOG_LEVEL_WARN) {
         issue_record_locked(tag, line + body_offset, (size_t) len - body_offset);
     }
+    if (strcmp(tag, "STATS") == 0) {
+        size_t n = (size_t) len - body_offset;
+        while (n > 0 && (line[body_offset + n - 1] == '\n' || line[body_offset + n - 1] == '\r')) {
+            n--;
+        }
+        if (n >= sizeof(stats_line)) {
+            n = sizeof(stats_line) - 1;
+        }
+        memcpy(stats_line, line + body_offset, n);
+        stats_line[n] = '\0';
+    }
     if (closed) {
         // Nothing to do
     } else if (!open_attempted) {
@@ -369,21 +393,37 @@ void applog_open(void) {
     open_attempted = true;
     marker[0] = '\0';
     if (dir != NULL) {
-        /* On webOS, SDL_GetPrefPath gives the app's own folder with no trailing slash, so these
-         * names land next to it (applications/org.mariotaku.ihsplayihsplay.log), as does
-         * host_keys.txt. Left as is on purpose: there they have survived every reinstall, and
-         * inside the app's folder an update could remove them, and the pairing with them. */
-        snprintf(path, sizeof(path), "%sihsplay.log", dir);
-        snprintf(old_path, sizeof(old_path), "%sihsplay.1.log", dir);
-        snprintf(marker, sizeof(marker), "%sdebug", dir);
-        FILE *marker_file = fopen(marker, "r");
-        if (marker_file != NULL) {
-            fclose(marker_file);
-            file_level = COMMONS_LOG_LEVEL_DEBUG;
+        /* On webOS, SDL_GetPrefPath gives the app's own folder with no trailing slash, so the names first tried
+         * land next to it (applications/org.mariotaku.ihsplayihsplay.log), as does host_keys.txt. Left first on
+         * purpose: there they have survived every reinstall, and inside the app's folder an update could remove
+         * them, and the pairing with them. But on newer webOS that folder can't be written to (no log at all
+         * was the result), so the app's own folder and /tmp are tried after it. */
+        char bases[3][900];
+        int base_count = 0;
+        snprintf(bases[base_count++], sizeof(bases[0]), "%s", dir);
+        size_t dir_len = strlen(dir);
+        if (dir_len > 0 && dir[dir_len - 1] != '/') {
+            snprintf(bases[base_count++], sizeof(bases[0]), "%s/", dir);
         }
-        // The previous run becomes ihsplay.1.log (replacing the one before it)
-        rename(path, old_path);
-        file = fopen(path, "w");
+        snprintf(bases[base_count++], sizeof(bases[0]), "/tmp/");
+        // Detailed log is on if the marker exists in any of the places
+        for (int i = 0; i < base_count; i++) {
+            char candidate[1100];
+            snprintf(candidate, sizeof(candidate), "%sdebug", bases[i]);
+            FILE *marker_file = fopen(candidate, "r");
+            if (marker_file != NULL) {
+                fclose(marker_file);
+                file_level = COMMONS_LOG_LEVEL_DEBUG;
+            }
+        }
+        for (int i = 0; i < base_count && file == NULL; i++) {
+            snprintf(path, sizeof(path), "%sihsplay.log", bases[i]);
+            snprintf(old_path, sizeof(old_path), "%sihsplay.1.log", bases[i]);
+            snprintf(marker, sizeof(marker), "%sdebug", bases[i]);
+            // The previous run becomes ihsplay.1.log (replacing the one before it)
+            rename(path, old_path);
+            file = fopen(path, "w");
+        }
         if (file != NULL) {
             setvbuf(file, NULL, _IOFBF, 8192);
             if (pending_len > 0) {
