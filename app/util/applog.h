@@ -11,6 +11,7 @@
  */
 
 #include <stdbool.h>
+#include <stddef.h>
 
 /** Open the log. Messages logged before this are held back (up to 16 KiB) and written first. */
 void applog_open(void);
@@ -26,3 +27,10 @@ const char *applog_debug_marker_path(void);
 
 /** True if this run logs at Debug level. */
 bool applog_is_debug(void);
+
+/**
+ * Copy the most recent warnings and errors (at most the last few, newest last) that were logged in the last
+ * max_age_s seconds into out, one "tag: message" per line, each cut to a length that fits a dialog.
+ * @return the number of lines written (0 if there was nothing recent)
+ */
+int applog_recent_issues(char *out, size_t size, int max_age_s);
