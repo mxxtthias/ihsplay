@@ -34,3 +34,9 @@ bool applog_is_debug(void);
  * @return the number of lines written (0 if there was nothing recent)
  */
 int applog_recent_issues(char *out, size_t size, int max_age_s);
+
+/**
+ * Copy the last periodic STATS line (fps, bitrate, lost packets, RTT...) into out.
+ * @return 1 if there was one, 0 if not
+ */
+int applog_last_stats(char *out, size_t size);
