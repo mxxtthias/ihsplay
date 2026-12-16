@@ -12,6 +12,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 
 /** Open the log. Messages logged before this are held back (up to 16 KiB) and written first. */
 void applog_open(void);
@@ -40,3 +41,17 @@ int applog_recent_issues(char *out, size_t size, int max_age_s);
  * @return 1 if there was one, 0 if not
  */
 int applog_last_stats(char *out, size_t size);
+
+/**
+ * Copy the last lines of the log (the same lines the log file gets, cut to a screen width) into out, oldest first.
+ * @return the number of bytes written, without the terminator
+ */
+size_t applog_snapshot(char *out, size_t size);
+
+/**
+ * Open a small file that has to survive between runs (settings, host keys). The places are tried in the order the log
+ * file uses: for reading, the first one where the file exists; for writing, the first one where it can be created.
+ * @param used_path if not NULL, receives the path that was opened
+ * @return the file, or NULL if it exists nowhere (reading) or can be written nowhere (writing)
+ */
+FILE *app_data_fopen(const char *name, const char *mode, char *used_path, size_t used_size);

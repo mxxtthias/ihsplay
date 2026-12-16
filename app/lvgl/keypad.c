@@ -209,7 +209,9 @@ static uint32_t key_from_cbutton(uint8_t button) {
         case SDL_CONTROLLER_BUTTON_B:
             return LV_KEY_ESC;
         case SDL_CONTROLLER_BUTTON_BACK:
-            return LV_KEY_NEXT;
+            // The Back/View button is what people press to go back. (It used to move the focus to the next object,
+            // which the D-pad already does.)
+            return LV_KEY_ESC;
         default:
             return 0;
     }

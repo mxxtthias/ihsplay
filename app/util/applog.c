@@ -253,6 +253,76 @@ static void log_locked(commons_log_level level, const char *tag, const char *lin
 #define APPLOG_STATS_LEN 320
 static char stats_line[APPLOG_STATS_LEN];
 
+
+/* The most recent log lines, kept in memory so the app can show them without the log file (a plain circular text buffer) */
+#define APPLOG_TAIL_SIZE (48 * 1024)
+#define APPLOG_TAIL_LINE 230
+static char tail_buf[APPLOG_TAIL_SIZE];
+static size_t tail_head = 0;   // where the next byte goes
+static size_t tail_used = 0;   // bytes in use, up to APPLOG_TAIL_SIZE
+
+static void tail_put_locked(const char *text, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+        tail_buf[tail_head] = text[i];
+        tail_head = (tail_head + 1) % APPLOG_TAIL_SIZE;
+    }
+    tail_used += len;
+    if (tail_used > APPLOG_TAIL_SIZE) {
+        tail_used = APPLOG_TAIL_SIZE;
+    }
+}
+
+size_t applog_snapshot(char *out, size_t size) {
+    if (out == NULL || size == 0) {
+        return 0;
+    }
+    pthread_mutex_lock(&lock);
+    size_t want = tail_used < size - 1 ? tail_used : size - 1;
+    size_t start = (tail_head + APPLOG_TAIL_SIZE - want) % APPLOG_TAIL_SIZE;
+    for (size_t i = 0; i < want; i++) {
+        out[i] = tail_buf[(start + i) % APPLOG_TAIL_SIZE];
+    }
+    out[want] = '\0';
+    pthread_mutex_unlock(&lock);
+    // The oldest line may have been cut at its start: drop the partial one
+    if (want == size - 1 || tail_used == APPLOG_TAIL_SIZE) {
+        char *nl = strchr(out, '\n');
+        if (nl != NULL && nl[1] != '\0') {
+            size_t skip = (size_t) (nl + 1 - out);
+            memmove(out, nl + 1, want - skip + 1);
+            want -= skip;
+        }
+    }
+    return want;
+}
+
+FILE *app_data_fopen(const char *name, const char *mode, char *used_path, size_t used_size) {
+    char *dir = SDL_GetPrefPath("mariotaku", "ihsplay");
+    char bases[3][900];
+    int base_count = 0;
+    if (dir != NULL) {
+        snprintf(bases[base_count++], sizeof(bases[0]), "%s", dir);
+        size_t dir_len = strlen(dir);
+        if (dir_len > 0 && dir[dir_len - 1] != '/') {
+            snprintf(bases[base_count++], sizeof(bases[0]), "%s/", dir);
+        }
+        SDL_free(dir);
+    }
+    snprintf(bases[base_count++], sizeof(bases[0]), "/tmp/");
+    for (int i = 0; i < base_count; i++) {
+        char candidate[1024];
+        snprintf(candidate, sizeof(candidate), "%s%s", bases[i], name);
+        FILE *file = fopen(candidate, mode);
+        if (file != NULL) {
+            if (used_path != NULL && used_size > 0) {
+                snprintf(used_path, used_size, "%s", candidate);
+            }
+            return file;
+        }
+    }
+    return NULL;
+}
+
 /*
  * The last few warnings and errors, kept in memory so the app can show why a stream ended without the user having
  * to find the log file. Newest entry at issues_next - 1.
@@ -354,6 +424,18 @@ void __wrap_commons_log_vprintf(commons_log_level level, const char *tag, const 
         return;
     }
     pthread_mutex_lock(&lock);
+    {
+        // Every line the file gets, cut to a width a screen can show
+        size_t n = (size_t) len;
+        while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) {
+            n--;
+        }
+        if (n > APPLOG_TAIL_LINE) {
+            n = APPLOG_TAIL_LINE;
+        }
+        tail_put_locked(line, n);
+        tail_put_locked("\n", 1);
+    }
     if (level <= COMMONS_LOG_LEVEL_WARN) {
         issue_record_locked(tag, line + body_offset, (size_t) len - body_offset);
     }

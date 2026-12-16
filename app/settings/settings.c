@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "app_settings.h"
@@ -7,6 +9,55 @@
 #include "array_list.h"
 #include "os_info.h"
 #include "logging.h"
+#include "util/applog.h"
+
+#ifndef STREAM_BITRATE_KBPS
+#define STREAM_BITRATE_KBPS 12000
+#endif
+
+#ifndef STREAM_KEEP_PLAYING_AFTER_LOSS
+#define STREAM_KEEP_PLAYING_AFTER_LOSS 1
+#endif
+
+#define STREAMING_CONF_FILE "streaming.conf"
+
+bool app_settings_bitrate_valid(int kbps) {
+    return kbps == -1 || kbps == -2 || (kbps >= 1000 && kbps <= 100000);
+}
+
+/* Two lines: "bitrate_kbps=<n>" and "keep_playing=<0|1>". What is missing or isn't valid keeps its default. */
+static void streaming_load(app_settings_t *settings) {
+    char path[1024] = "";
+    FILE *file = app_data_fopen(STREAMING_CONF_FILE, "r", path, sizeof(path));
+    if (file == NULL) {
+        return;
+    }
+    char line[128];
+    while (fgets(line, sizeof(line), file) != NULL) {
+        int value;
+        if (sscanf(line, "bitrate_kbps=%d", &value) == 1) {
+            if (app_settings_bitrate_valid(value)) {
+                settings->bitrate_kbps = value;
+            }
+        } else if (sscanf(line, "keep_playing=%d", &value) == 1) {
+            settings->keep_playing_after_loss = value != 0;
+        }
+    }
+    fclose(file);
+    commons_log_info("Settings", "Loaded the streaming settings from %s", path);
+}
+
+void app_settings_save_streaming(const app_settings_t *settings) {
+    char path[1024] = "";
+    FILE *file = app_data_fopen(STREAMING_CONF_FILE, "w", path, sizeof(path));
+    if (file == NULL) {
+        commons_log_error("Settings", "Can't save %s in any of the places tried", STREAMING_CONF_FILE);
+        return;
+    }
+    fprintf(file, "bitrate_kbps=%d\nkeep_playing=%d\n", settings->bitrate_kbps, settings->keep_playing_after_loss ? 1 : 0);
+    fclose(file);
+    commons_log_info("Settings", "Saved the streaming settings to %s", path);
+}
 
 void app_settings_init(app_settings_t *settings, const os_info_t *os_info) {
     memset(settings, 0, sizeof(app_settings_t));
@@ -16,6 +67,9 @@ void app_settings_init(app_settings_t *settings, const os_info_t *os_info) {
     }
     settings->enable_input = true;
     settings->relmouse = true;
+    settings->bitrate_kbps = STREAM_BITRATE_KBPS;
+    settings->keep_playing_after_loss = STREAM_KEEP_PLAYING_AFTER_LOSS != 0;
+    streaming_load(settings);
 
     SS4S_ModulePreferences preferences = {.audio_module = NULL, .video_module = NULL};
     SS4S_ModuleSelection selection = {.audio_module = NULL, .video_module = NULL};

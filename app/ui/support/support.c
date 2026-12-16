@@ -139,5 +139,12 @@ static void btn_key_cb(lv_event_t *e) {
             }
             break;
         }
+        case LV_KEY_RIGHT: {
+            // Only the log page has something to focus: the next object in the group is its scrollable box
+            if (lv_obj_get_user_data(target) == &debuglog_fragment_class) {
+                lv_group_focus_next(group);
+            }
+            break;
+        }
     }
 }

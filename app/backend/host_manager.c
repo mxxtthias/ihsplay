@@ -1,3 +1,4 @@
+#include "util/applog.h"
 #include <assert.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -295,25 +296,9 @@ static host_key_t *host_keys_find(host_manager_t *manager, uint64_t client_id) {
     return NULL;
 }
 
-static char *host_keys_path() {
-    char *dir = SDL_GetPrefPath("mariotaku", "ihsplay");
-    if (dir == NULL) {
-        commons_log_warn("Hosts", "No writable directory for the host keys: %s", SDL_GetError());
-        return NULL;
-    }
-    size_t len = SDL_strlen(dir) + sizeof(HOST_KEYS_FILE);
-    char *path = SDL_malloc(len);
-    SDL_snprintf(path, len, "%s%s", dir, HOST_KEYS_FILE);
-    SDL_free(dir);
-    return path;
-}
-
 /* One host per line: client ID and secret key, both in hex. */
 static void host_keys_load(host_manager_t *manager) {
-    char *path = host_keys_path();
-    if (path == NULL) return;
-    FILE *file = fopen(path, "r");
-    SDL_free(path);
+    FILE *file = app_data_fopen(HOST_KEYS_FILE, "r", NULL, 0);
     if (file == NULL) return;
     uint64_t client_id;
     char key_hex[65];
@@ -334,15 +319,13 @@ static void host_keys_load(host_manager_t *manager) {
 }
 
 static void host_keys_save(host_manager_t *manager) {
-    char *path = host_keys_path();
-    if (path == NULL) return;
-    FILE *file = fopen(path, "w");
+    char path[1024] = "";
+    FILE *file = app_data_fopen(HOST_KEYS_FILE, "w", path, sizeof(path));
     if (file == NULL) {
-        commons_log_error("Hosts", "Can't write %s", path);
-        SDL_free(path);
+        commons_log_error("Hosts", "Can't write %s in any of the places tried", HOST_KEYS_FILE);
         return;
     }
-    SDL_free(path);
+    commons_log_info("Hosts", "Saving the paired host keys to %s", path);
     for (int i = 0, j = array_list_size(manager->host_keys); i < j; ++i) {
         const host_key_t *item = array_list_get(manager->host_keys, i);
         fprintf(file, "%" PRIx64 " ", item->client_id);

@@ -331,11 +331,11 @@ static void session_configuring(IHS_Session *session, IHS_SessionConfig *config,
     // Wi-Fi; the old fixed 30 Mbit/s lost a packet of almost every keyframe.
     config->enableFec = true;
     config->quality = 2;
-    config->bitrateKbps = STREAM_BITRATE_KBPS;
+    config->bitrateKbps = manager->app->settings->bitrate_kbps;
     config->maxWidth = 1920;
     config->maxHeight = 1080;
     config->maxFramerate = 60;
-    config->keepPlayingAfterLoss = STREAM_KEEP_PLAYING_AFTER_LOSS != 0;
+    config->keepPlayingAfterLoss = manager->app->settings->keep_playing_after_loss;
     commons_log_info("StreamManager", "Session config: hevc=%d fec=%d quality=%d bitrate=%d kbps max=%dx%d@%d fps"
                                       " keepPlaying=%d",
                      config->enableHevc, config->enableFec, config->quality, config->bitrateKbps, config->maxWidth,
