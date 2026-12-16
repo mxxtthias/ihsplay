@@ -250,6 +250,75 @@ static void log_locked(commons_log_level level, const char *tag, const char *lin
     last_line_ms = now;
 }
 
+/*
+ * The last few warnings and errors, kept in memory so the app can show why a stream ended without the user having
+ * to find the log file. Newest entry at issues_next - 1.
+ */
+#define APPLOG_ISSUES 4
+#define APPLOG_ISSUE_LEN 112
+
+typedef struct issue_t {
+    char text[APPLOG_ISSUE_LEN];
+    int64_t ms;
+} issue_t;
+
+static issue_t issues[APPLOG_ISSUES];
+static int issues_next = 0;
+
+static void issue_record_locked(const char *tag, const char *body, size_t body_len) {
+    char text[APPLOG_ISSUE_LEN];
+    while (body_len > 0 && (body[body_len - 1] == '\n' || body[body_len - 1] == '\r')) {
+        body_len--;
+    }
+    int n = snprintf(text, sizeof(text), "%s: %.*s", tag, (int) body_len, body);
+    if (n < 0) {
+        return;
+    }
+    if ((size_t) n >= sizeof(text)) {
+        text[sizeof(text) - 4] = '.';
+        text[sizeof(text) - 3] = '.';
+        text[sizeof(text) - 2] = '.';
+        text[sizeof(text) - 1] = '\0';
+    }
+    int64_t now = mono_ms();
+    // The same message again only refreshes its time, so a repeating warning can't push the others out
+    for (int i = 0; i < APPLOG_ISSUES; i++) {
+        if (issues[i].text[0] != '\0' && strcmp(issues[i].text, text) == 0) {
+            issues[i].ms = now;
+            return;
+        }
+    }
+    snprintf(issues[issues_next].text, sizeof(issues[issues_next].text), "%s", text);
+    issues[issues_next].ms = now;
+    issues_next = (issues_next + 1) % APPLOG_ISSUES;
+}
+
+int applog_recent_issues(char *out, size_t size, int max_age_s) {
+    if (out == NULL || size == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    int count = 0;
+    size_t used = 0;
+    int64_t now = mono_ms();
+    pthread_mutex_lock(&lock);
+    // Oldest first: start right after the newest and walk around the ring
+    for (int k = 0; k < APPLOG_ISSUES; k++) {
+        const issue_t *it = &issues[(issues_next + k) % APPLOG_ISSUES];
+        if (it->text[0] == '\0' || now - it->ms > (int64_t) max_age_s * 1000) {
+            continue;
+        }
+        int n = snprintf(out + used, size - used, "%s%s", count > 0 ? "\n" : "", it->text);
+        if (n < 0 || (size_t) n >= size - used) {
+            break;
+        }
+        used += (size_t) n;
+        count++;
+    }
+    pthread_mutex_unlock(&lock);
+    return count;
+}
+
 void __wrap_commons_log_vprintf(commons_log_level level, const char *tag, const char *fmt, va_list arg) {
     va_list copy;
     va_copy(copy, arg);
@@ -272,6 +341,9 @@ void __wrap_commons_log_vprintf(commons_log_level level, const char *tag, const 
         return;
     }
     pthread_mutex_lock(&lock);
+    if (level <= COMMONS_LOG_LEVEL_WARN) {
+        issue_record_locked(tag, line + body_offset, (size_t) len - body_offset);
+    }
     if (closed) {
         // Nothing to do
     } else if (!open_attempted) {
