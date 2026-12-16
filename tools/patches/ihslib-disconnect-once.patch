@@ -1,3 +1,43 @@
+diff --git a/src/platforms/ihs_udp_posix.c b/src/platforms/ihs_udp_posix.c
+index 06565eb..431f6a6 100644
+--- a/src/platforms/ihs_udp_posix.c
++++ b/src/platforms/ihs_udp_posix.c
+@@ -55,6 +55,11 @@ IHS_UDPSocket *IHS_UDPSocketOpen(bool broadcast) {
+     if (broadcast) {
+         uint32_t opt = 1;
+         setsockopt(s->fd, SOL_SOCKET, SO_BROADCAST, (char *) &opt, sizeof(opt));
++    } else {
++        /* The session socket: a keyframe arrives as a burst of packets, and a small default receive buffer
++         * (some TVs) drops the tail of it. The kernel may clamp this to net.core.rmem_max. */
++        int rcvbuf = 512 * 1024;
++        setsockopt(s->fd, SOL_SOCKET, SO_RCVBUF, (char *) &rcvbuf, sizeof(rcvbuf));
+     }
+     return s;
+ }
+diff --git a/src/session/channels/ch_control.c b/src/session/channels/ch_control.c
+index 6803f20..3d4883b 100644
+--- a/src/session/channels/ch_control.c
++++ b/src/session/channels/ch_control.c
+@@ -170,8 +170,17 @@ static void OnControlReceived(IHS_SessionChannel *channel, IHS_SessionPacket *pa
+             const bool duplicate = control->rx.seen && IHS_SessionPacketsWindowContiguousId(window, &had) &&
+                                    (int16_t) (uint16_t) (packetId - had) <= 0;
+             if (!IHS_SessionPacketsWindowAdd(window, packet)) {
+-                IHS_SessionLog(channel->session, IHS_LogLevelError, "Control", "Frames window overflow");
+-                IHS_SessionDisconnect(channel->session);
++                /* The stream went on without us (the host stalled, or the Wi-Fi dropped for a while) by more than
++                 * the window holds. Hanging up here ended a session that was still usable, so start over from
++                 * this packet, as the media channels do: the ACK below then tells Steam everything up to it
++                 * arrived, and it stops resending what was missed. */
++                IHS_SessionLog(channel->session, IHS_LogLevelWarn, "Control",
++                               "Frames window overflow, resynchronizing at packet %u", packetId);
++                IHS_SessionPacketsWindowReset(window);
++                if (!IHS_SessionPacketsWindowAdd(window, packet)) {
++                    IHS_SessionLog(channel->session, IHS_LogLevelError, "Control", "Frames window overflow");
++                    IHS_SessionDisconnect(channel->session);
++                }
+             }
+             // Steam takes an ACK as covering every earlier packet. ACKing each packet by its own
+             // id told it that a lost one had arrived, so it was never sent again and the window
 diff --git a/src/session/channels/ch_discovery.c b/src/session/channels/ch_discovery.c
 index 4674fdf..8f0dba9 100644
 --- a/src/session/channels/ch_discovery.c
