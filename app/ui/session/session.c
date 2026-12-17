@@ -17,6 +17,7 @@
 #include "util/applog.h"
 #include "config.h"
 #include "ui/connection/connection_fragment.h"
+#include "lvgl/theme.h"
 
 /* What the "Disconnected" dialog needs to start a new session with the same host once the fragment is gone. */
 typedef struct reconnect_data_t {
@@ -137,8 +138,8 @@ static void constructor(lv_fragment_t *self, void *args) {
     lv_style_init(&fragment->styles.overlay);
     lv_style_set_border_side(&fragment->styles.overlay, LV_BORDER_SIDE_TOP);
     lv_style_set_border_width(&fragment->styles.overlay, LV_DPX(2));
-    lv_style_set_border_color(&fragment->styles.overlay, lv_color_hex(0x66c0f4));
-    lv_style_set_bg_color(&fragment->styles.overlay, lv_color_hex(0x171a21));
+    lv_style_set_border_color(&fragment->styles.overlay, lv_color_hex(APP_COLOR_ACCENT));
+    lv_style_set_bg_color(&fragment->styles.overlay, lv_color_hex(APP_COLOR_BG_DEEP));
     lv_style_set_bg_opa(&fragment->styles.overlay, LV_OPA_80);
     lv_style_set_pad_ver(&fragment->styles.overlay, LV_DPX(5));
     lv_style_set_pad_hor(&fragment->styles.overlay, LV_DPX(30));
@@ -166,7 +167,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_t *overlay_hint = lv_obj_create(obj);
     lv_obj_set_size(overlay_hint, LV_SIZE_CONTENT, LV_DPX(60));
     lv_obj_set_style_bg_opa(overlay_hint, LV_OPA_80, 0);
-    lv_obj_set_style_bg_color(overlay_hint, lv_color_hex(0x171a21), 0);
+    lv_obj_set_style_bg_color(overlay_hint, lv_color_hex(APP_COLOR_BG_DEEP), 0);
     lv_obj_set_layout(overlay_hint, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(overlay_hint, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(overlay_hint, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);

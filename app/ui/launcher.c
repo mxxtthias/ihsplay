@@ -10,7 +10,7 @@
 #include "support/support.h"
 
 #include "lvgl/fonts/bootstrap-icons/symbols.h"
-
+#include "steam_link_logo.h"
 
 #include "backend/host_manager.h"
 #include "array_list.h"
@@ -26,7 +26,6 @@ typedef struct launcher_fragment {
     struct {
         lv_style_t root;
         lv_style_t option_icon;
-        lv_style_t subtitle;
         lv_style_t play_btn;
         lv_style_t play_btn_focused;
         lv_style_t play_btn_pressed;
@@ -122,43 +121,39 @@ static void constructor(lv_fragment_t *self, void *arg) {
 
     lv_style_init(&fragment->styles.option_icon);
     lv_style_set_text_font(&fragment->styles.option_icon, fragment->app->ui->font.heading3);
-    lv_style_set_text_color(&fragment->styles.option_icon, lv_color_hex(0x66c0f4));
+    lv_style_set_text_color(&fragment->styles.option_icon, lv_color_hex(APP_COLOR_ACCENT));
     lv_style_set_translate_y(&fragment->styles.option_icon, LV_DPX(4));
 
-    lv_style_init(&fragment->styles.subtitle);
-    lv_style_set_text_color(&fragment->styles.subtitle, lv_color_hex(0x8f98a0));
-    lv_style_set_text_font(&fragment->styles.subtitle, fragment->app->ui->font.small);
-
     lv_style_init(&fragment->styles.play_btn);
-    lv_style_set_bg_color(&fragment->styles.play_btn, lv_color_hex(0x5c7e10));
+    lv_style_set_bg_color(&fragment->styles.play_btn, lv_color_hex(APP_COLOR_PLAY));
     lv_style_set_bg_opa(&fragment->styles.play_btn, LV_OPA_COVER);
     lv_style_set_border_width(&fragment->styles.play_btn, 0);
     lv_style_set_radius(&fragment->styles.play_btn, LV_DPX(3));
     lv_style_set_shadow_width(&fragment->styles.play_btn, LV_DPX(20));
-    lv_style_set_shadow_color(&fragment->styles.play_btn, lv_color_hex(0x5c7e10));
+    lv_style_set_shadow_color(&fragment->styles.play_btn, lv_color_hex(APP_COLOR_PLAY));
     lv_style_set_shadow_opa(&fragment->styles.play_btn, LV_OPA_30);
     lv_style_set_text_color(&fragment->styles.play_btn, lv_color_white());
 
     lv_style_init(&fragment->styles.play_btn_focused);
-    lv_style_set_bg_color(&fragment->styles.play_btn_focused, lv_color_hex(0x75b022));
+    lv_style_set_bg_color(&fragment->styles.play_btn_focused, lv_color_hex(APP_COLOR_PLAY_HOVER));
     lv_style_set_bg_opa(&fragment->styles.play_btn_focused, LV_OPA_COVER);
     lv_style_set_shadow_width(&fragment->styles.play_btn_focused, LV_DPX(28));
     lv_style_set_shadow_opa(&fragment->styles.play_btn_focused, LV_OPA_50);
     lv_style_set_outline_width(&fragment->styles.play_btn_focused, LV_DPX(2));
-    lv_style_set_outline_color(&fragment->styles.play_btn_focused, lv_color_hex(0xbeee11));
+    lv_style_set_outline_color(&fragment->styles.play_btn_focused, lv_color_hex(APP_COLOR_PLAY_OUTLINE));
     lv_style_set_outline_opa(&fragment->styles.play_btn_focused, LV_OPA_COVER);
     lv_style_set_outline_pad(&fragment->styles.play_btn_focused, LV_DPX(3));
 
     lv_style_init(&fragment->styles.play_btn_pressed);
-    lv_style_set_bg_color(&fragment->styles.play_btn_pressed, lv_color_hex(0x4c6b22));
+    lv_style_set_bg_color(&fragment->styles.play_btn_pressed, lv_color_hex(APP_COLOR_PLAY_PRESSED));
     lv_style_set_bg_opa(&fragment->styles.play_btn_pressed, LV_OPA_COVER);
 
     lv_style_init(&fragment->styles.option_btn);
-    lv_style_set_bg_color(&fragment->styles.option_btn, lv_color_hex(0x2a475e));
+    lv_style_set_bg_color(&fragment->styles.option_btn, lv_color_hex(APP_COLOR_BG_PANEL));
     lv_style_set_bg_opa(&fragment->styles.option_btn, LV_OPA_COVER);
     lv_style_set_radius(&fragment->styles.option_btn, LV_DPX(3));
     lv_style_set_border_width(&fragment->styles.option_btn, LV_DPX(1));
-    lv_style_set_border_color(&fragment->styles.option_btn, lv_color_hex(0x3d6a8a));
+    lv_style_set_border_color(&fragment->styles.option_btn, lv_color_hex(APP_COLOR_BORDER));
     lv_style_set_border_opa(&fragment->styles.option_btn, LV_OPA_50);
     lv_style_set_pad_hor(&fragment->styles.option_btn, LV_DPX(16));
 }
@@ -169,7 +164,6 @@ static void destructor(lv_fragment_t *self) {
     lv_style_reset(&fragment->styles.play_btn_pressed);
     lv_style_reset(&fragment->styles.play_btn_focused);
     lv_style_reset(&fragment->styles.play_btn);
-    lv_style_reset(&fragment->styles.subtitle);
     lv_style_reset(&fragment->styles.option_icon);
     lv_style_reset(&fragment->styles.root);
 }
@@ -184,21 +178,8 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(header, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
-    lv_obj_t *brand_icon = lv_label_create(header);
-    lv_obj_set_style_text_font(brand_icon, fragment->app->ui->iconfont.heading2, 0);
-    lv_obj_set_style_text_color(brand_icon, lv_color_hex(0x66c0f4), 0);
-    lv_label_set_text_static(brand_icon, BS_SYMBOL_STEAM);
-
-    lv_obj_t *brand_title = lv_label_create(header);
-    lv_obj_set_style_text_font(brand_title, fragment->app->ui->font.heading2, 0);
-    lv_obj_set_style_text_color(brand_title, lv_color_white(), 0);
-    lv_obj_set_style_pad_left(brand_title, LV_DPX(10), 0);
-    lv_label_set_text(brand_title, "STEAM");
-
-    lv_obj_t *brand_sub = lv_label_create(header);
-    lv_obj_add_style(brand_sub, &fragment->styles.subtitle, 0);
-    lv_obj_set_style_pad_left(brand_sub, LV_DPX(8), 0);
-    lv_label_set_text(brand_sub, "Remote Play");
+    lv_obj_t *brand_logo = lv_img_create(header);
+    lv_img_set_src(brand_logo, lv_disp_get_ver_res(NULL) >= 1000 ? &steam_link_logo_large : &steam_link_logo_small);
 
     lv_obj_t *spacer = lv_obj_create(header);
     lv_obj_remove_style_all(spacer);
@@ -273,7 +254,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_text_color(label_steam, lv_color_white(), 0);
     lv_label_set_text(label_steam, "Launch in Steam");
     lv_obj_t *label_steam_sub = lv_label_create(btn_steam);
-    lv_obj_set_style_text_color(label_steam_sub, lv_color_hex(0xd2e885), 0);
+    lv_obj_set_style_text_color(label_steam_sub, lv_color_hex(APP_COLOR_PLAY_TEXT), 0);
     lv_label_set_text(label_steam_sub, "Big Picture · Steam Link");
     lv_obj_add_event_cb(btn_steam, request_session, LV_EVENT_CLICKED, fragment);
     lv_obj_add_event_cb(btn_steam, play_btn_key, LV_EVENT_KEY, NULL);

@@ -15,10 +15,21 @@ index 06565eb..431f6a6 100644
      return s;
  }
 diff --git a/src/session/channels/ch_control.c b/src/session/channels/ch_control.c
-index 6803f20..3d4883b 100644
---- a/src/session/channels/ch_control.c
-+++ b/src/session/channels/ch_control.c
-@@ -170,8 +170,17 @@ static void OnControlReceived(IHS_SessionChannel *channel, IHS_SessionPacket *pa
+@@ -147,7 +147,12 @@
+ static void OnControlInit(IHS_SessionChannel *channel, const void *data) {
+     IHS_UNUSED(data);
+     IHS_SessionChannelControl *control = (IHS_SessionChannelControl *) channel;
+-    control->framePacketWindow = IHS_SessionPacketsWindowCreate(128);
++    /* A gap of control packets (Steam sends about 20 a second) must be held, not overflowed: on
++     * reconnect the first packets to arrive can be far ahead of the last one seen, and resyncing
++     * past the gap dropped the queued StartVideoData, leaving the stream on a black screen. With a
++     * larger window the ACK stays at the gap, so Steam resends what was missed and it is delivered
++     * in order. */
++    control->framePacketWindow = IHS_SessionPacketsWindowCreate(2048);
+     control->sendLock = IHS_MutexCreate();
+ }
+ 
+@@ -170,8 +175,17 @@
              const bool duplicate = control->rx.seen && IHS_SessionPacketsWindowContiguousId(window, &had) &&
                                     (int16_t) (uint16_t) (packetId - had) <= 0;
              if (!IHS_SessionPacketsWindowAdd(window, packet)) {

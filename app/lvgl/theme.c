@@ -8,39 +8,19 @@
 
 #include "lvgl/fonts/bootstrap-icons/symbols.h"
 
-/* Steam-inspired palette:
- *  #171a21 header / deepest
- *  #1b2838 main surface
- *  #2a475e panels
- *  #66c0f4 accent text
- *  #1a9fff focus CTA
- *  #5c7e10 play green
- *  #c7d5e0 body text
- */
-
-#define STEAM_BG_DEEP      0x171a21
-#define STEAM_BG_MAIN      0x1b2838
-#define STEAM_BG_PANEL     0x2a475e
-#define STEAM_ACCENT       0x66c0f4
-#define STEAM_FOCUS        0x1a9fff
-#define STEAM_PLAY         0x5c7e10
-#define STEAM_PLAY_HOVER   0x75b022
-#define STEAM_TEXT         0xc7d5e0
-#define STEAM_TEXT_MUTED   0x8f98a0
-
 static void apply_cb(lv_theme_t *theme, lv_obj_t *obj);
 
 typedef struct theme_context_t {
     app_ui_t *ui;
+
+    lv_grad_dsc_t scr_grad;
 
     lv_style_t scr;
 
     lv_style_t obj;
 
     lv_style_t focused;
-
     lv_style_t label;
-
     lv_style_t btn;
     lv_style_t btn_focused;
     lv_style_t btn_pressed;
@@ -77,29 +57,25 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     theme->font_normal = ui->font.body;
     theme->font_large = ui->font.heading3;
 
-    lv_color_t primary_color = lv_color_hex(STEAM_FOCUS);
-    lv_color_t accent_color = lv_color_hex(STEAM_ACCENT);
-    lv_color_t focus_color = lv_color_hex(STEAM_FOCUS);
-    lv_color_t text_color = lv_color_hex(STEAM_TEXT);
-    lv_color_t panel_color = lv_color_hex(STEAM_BG_PANEL);
+    lv_color_t primary_color = lv_color_hex(APP_COLOR_FOCUS);
+    lv_color_t accent_color = lv_color_hex(APP_COLOR_ACCENT);
+    lv_color_t focus_color = lv_color_hex(APP_COLOR_FOCUS);
+    lv_color_t text_color = lv_color_hex(APP_COLOR_TEXT);
+    lv_color_t panel_color = lv_color_hex(APP_COLOR_BG_PANEL);
 
     theme->color_primary = primary_color;
     theme->color_secondary = accent_color;
 
     lv_style_init(&styles->scr);
 
-    /* Vertical Steam gradient: deep navy to blue panel tone */
-    const static lv_grad_dsc_t grad = {
-            .dir = LV_GRAD_DIR_VER,
-            .stops = {
-                    {.color = {.ch = {.red = 0x17, .green = 0x1a, .blue = 0x21, .alpha = 255}}, .frac = 0},
-                    {.color = {.ch = {.red = 0x1b, .green = 0x28, .blue = 0x38, .alpha = 255}}, .frac = 90},
-                    {.color = {.ch = {.red = 0x1f, .green = 0x32, .blue = 0x46, .alpha = 255}}, .frac = 170},
-                    {.color = {.ch = {.red = 0x2a, .green = 0x47, .blue = 0x5e, .alpha = 255}}, .frac = 255},
-            },
-            .stops_count = 4,
-    };
-    lv_style_set_bg_grad(&styles->scr, &grad);
+    /* Vertical gradient in the icon/splash blue family, kept dark at the top. */
+    styles->scr_grad.dir = LV_GRAD_DIR_VER;
+    styles->scr_grad.stops_count = 4;
+    styles->scr_grad.stops[0] = (lv_gradient_stop_t) {.color = lv_color_hex(APP_COLOR_BG_DEEP), .frac = 0};
+    styles->scr_grad.stops[1] = (lv_gradient_stop_t) {.color = lv_color_hex(APP_COLOR_BG_MAIN), .frac = 90};
+    styles->scr_grad.stops[2] = (lv_gradient_stop_t) {.color = lv_color_hex(0x1c4069), .frac = 170};
+    styles->scr_grad.stops[3] = (lv_gradient_stop_t) {.color = lv_color_hex(APP_COLOR_BG_PANEL), .frac = 255};
+    lv_style_set_bg_grad(&styles->scr, &styles->scr_grad);
     lv_style_set_bg_opa(&styles->scr, LV_OPA_COVER);
 
     lv_style_init(&styles->obj);
@@ -123,8 +99,8 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_bg_color(&styles->btn, panel_color);
     lv_style_set_bg_opa(&styles->btn, LV_OPA_COVER);
     lv_style_set_border_width(&styles->btn, LV_DPX(1));
-    lv_style_set_border_color(&styles->btn, lv_color_hex(0x3d6a8a));
-    lv_style_set_border_opa(&styles->btn, LV_OPA_40);
+    lv_style_set_border_color(&styles->btn, lv_color_hex(APP_COLOR_BORDER));
+    lv_style_set_border_opa(&styles->btn, LV_OPA_50);
     lv_style_set_text_color(&styles->btn, text_color);
 
     lv_style_init(&styles->btn_focused);
@@ -147,7 +123,7 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_text_line_space(&styles->dropdown_list, LV_DPX(20));
 
     lv_style_init(&styles->modal_bg);
-    lv_style_set_bg_color(&styles->modal_bg, lv_color_hex(STEAM_BG_DEEP));
+    lv_style_set_bg_color(&styles->modal_bg, lv_color_hex(APP_COLOR_BG_DEEP));
     lv_style_set_bg_opa(&styles->modal_bg, LV_OPA_COVER);
     lv_style_set_border_width(&styles->modal_bg, LV_DPX(1));
     lv_style_set_border_color(&styles->modal_bg, panel_color);
@@ -209,7 +185,7 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_radius(&styles->win_btn, LV_DPX(3));
     lv_style_set_min_height(&styles->win_btn, LV_DPX(40));
     lv_style_set_max_height(&styles->win_btn, LV_DPX(40));
-    lv_style_set_bg_color(&styles->win_btn, lv_color_hex(STEAM_BG_DEEP));
+    lv_style_set_bg_color(&styles->win_btn, lv_color_hex(APP_COLOR_BG_DEEP));
     lv_style_set_bg_opa(&styles->win_btn, LV_OPA_60);
 
     lv_style_init(&styles->win_header);
@@ -217,7 +193,7 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_pad_hor(&styles->win_header, LV_DPX(32));
     lv_style_set_pad_top(&styles->win_header, LV_DPX(18));
     lv_style_set_pad_bottom(&styles->win_header, LV_DPX(12));
-    lv_style_set_bg_color(&styles->win_header, lv_color_hex(STEAM_BG_DEEP));
+    lv_style_set_bg_color(&styles->win_header, lv_color_hex(APP_COLOR_BG_DEEP));
     lv_style_set_bg_opa(&styles->win_header, LV_OPA_80);
     lv_style_set_border_side(&styles->win_header, LV_BORDER_SIDE_BOTTOM);
     lv_style_set_border_width(&styles->win_header, LV_DPX(1));
