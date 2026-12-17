@@ -111,7 +111,7 @@ static int row_index(basic_fragment *fragment, lv_obj_t *obj) {
 static void speed_poll(lv_timer_t *timer) {
     basic_fragment *fragment = timer->user_data;
     speedtest_state_t state = speedtest_state();
-    char text[256];
+    char text[384];
     if (state == SPEEDTEST_RUNNING) {
         snprintf(text, sizeof(text), "Testing the connection... %.0f Mbps. Press Back to cancel.",
                  speedtest_live_mbps());
@@ -127,10 +127,19 @@ static void speed_poll(lv_timer_t *timer) {
         settings->bitrate_kbps = speedtest_recommend_bitrate_kbps(mbps);
         app_settings_save_streaming(settings);
         update_labels(fragment);
-        snprintf(text, sizeof(text), "The TV downloaded at %.0f Mbps (from %s). Bitrate set to %s: about half of that, "
-                                     "and never above 20 Mbps. This measures the internet connection, not the link "
-                                     "between the TV and the PC: if the picture still breaks up, choose a lower value.",
-                 mbps, server, bitrate_choices[bitrate_index(settings->bitrate_kbps)].name);
+        if (settings->bitrate_kbps == -2) {
+            snprintf(text, sizeof(text), "The TV downloaded at %.0f Mbps (from %s). Bitrate set to Adaptive: the line "
+                                         "can carry more, but Adaptive lets Steam reach up to 30 Mbps and lower the rate "
+                                         "when packets are lost. This measures the internet connection, not the link "
+                                         "between the TV and the PC: if it still stutters, pick a lower fixed value.",
+                     mbps, server);
+        } else {
+            snprintf(text, sizeof(text), "The TV downloaded at %.0f Mbps (from %s). Bitrate set to %s: about half of "
+                                         "that, up to 20 Mbps fixed. This measures the internet connection, not the link "
+                                         "between the TV and the PC: if the picture still breaks up, choose Adaptive or "
+                                         "a lower value.",
+                     mbps, server, bitrate_choices[bitrate_index(settings->bitrate_kbps)].name);
+        }
         set_status(fragment, text);
     } else if (state == SPEEDTEST_FAILED) {
         set_status(fragment, "Couldn't reach a test server. Check that the TV is online. The bitrate was not changed.");

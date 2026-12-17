@@ -10,6 +10,14 @@
 #include <opus_multistream.h>
 #include <SDL2/SDL.h>
 
+/* Aspect ratio difference (percent) that keeps the current NDL video plane instead of reloading it: the picture is
+ * only slightly stretched (16:9 <-> 16:10 is about 10%) until the host goes back. Avoids the reload stutter when
+ * the host switches between windowed games and the desktop. */
+#define VIDEO_ASPECT_TOLERANCE_PERCENT 12
+/* A larger aspect ratio change must hold this long before the pipeline is reloaded, so window flapping does not
+ * reload it back and forth. */
+#define VIDEO_SIZE_SETTLE_MS 1200
+
 struct stream_media_session_t {
     stream_manager_t *manager;
     SDL_mutex *lock;
@@ -33,6 +41,10 @@ struct stream_media_session_t {
 
     int viewport_width, viewport_height;
     int overlay_height;
+
+    /* Pending video size waiting to settle (see VIDEO_SIZE_SETTLE_MS). Guarded by lock. */
+    int pending_width, pending_height;
+    Uint32 pending_since;
 };
 
 static int audio_start(IHS_Session *session, const IHS_StreamAudioConfig *config, void *context);
@@ -315,9 +327,12 @@ static IHS_StreamVideoSubmitResult video_submit(IHS_Session *session, IHS_Buffer
     (void) session;
     stream_media_session_t *media_session = (stream_media_session_t *) context;
     SS4S_VideoFeedFlags sflgs = 0;
-    if (flags & IHS_StreamVideoFrameKeyFrame) {
-        SDL_LockMutex(media_session->lock);
+    bool is_keyframe = (flags & IHS_StreamVideoFrameKeyFrame) != 0;
+    if (is_keyframe) {
         sflgs = SS4S_VIDEO_FEED_DATA_KEYFRAME;
+    }
+    SDL_LockMutex(media_session->lock);
+    if (is_keyframe) {
         sps_dimension_t dimension = {0, 0};
         bool dimension_parsed = false;
         switch (media_session->video_info.codec) {
@@ -343,18 +358,50 @@ static IHS_StreamVideoSubmitResult video_submit(IHS_Session *session, IHS_Buffer
                 commons_log_hexdump(COMMONS_LOG_LEVEL_WARN, "Media", IHS_BufferPointer(data),
                                     data->size < 32 ? data->size : 32);
             }
+        } else if (dimension.width > 0 && dimension.height > 0) {
+            int old_width = media_session->video_info.width, old_height = media_session->video_info.height;
+            if (dimension.width != old_width || dimension.height != old_height) {
+                long long old_aspect = old_width > 0 && old_height > 0
+                                       ? (long long) old_width * 1000 / old_height : 0;
+                long long new_aspect = (long long) dimension.width * 1000 / dimension.height;
+                long long aspect_diff = new_aspect > old_aspect ? new_aspect - old_aspect : old_aspect - new_aspect;
+                bool same_aspect = old_aspect > 0 &&
+                                   aspect_diff * 100 <= old_aspect * VIDEO_ASPECT_TOLERANCE_PERCENT;
+                commons_log_info("Media", "Size change detected by NAL header. (%d*%d)=>(%d*%d)%s",
+                                 old_width, old_height, dimension.width, dimension.height,
+                                 same_aspect ? " (same aspect ratio, no reload)" : "");
+                if (same_aspect) {
+                    /* The NDL plane keeps its size; the decoder scales the new picture into it. */
+                    media_session->video_info.width = dimension.width;
+                    media_session->video_info.height = dimension.height;
+                    media_session->pending_width = 0;
+                    media_session->pending_height = 0;
+                } else if (dimension.width != media_session->pending_width ||
+                           dimension.height != media_session->pending_height) {
+                    /* Wait until the new aspect ratio holds before reloading the pipeline. */
+                    media_session->pending_width = dimension.width;
+                    media_session->pending_height = dimension.height;
+                    media_session->pending_since = SDL_GetTicks();
+                }
+            } else {
+                /* Back to the size already on screen: drop any pending change. */
+                media_session->pending_width = 0;
+                media_session->pending_height = 0;
+            }
         }
-        if (dimension_parsed && (dimension.width != media_session->video_info.width ||
-                                 dimension.height != media_session->video_info.height)) {
-            commons_log_info("Media", "Size change detected by NAL header. (%d*%d)=>(%d*%d)",
-                             media_session->video_info.width, media_session->video_info.height, dimension.width,
-                             dimension.height);
-            media_session->video_info.width = dimension.width;
-            media_session->video_info.height = dimension.height;
-            SS4S_PlayerVideoSizeChanged(media_session->player, dimension.width, dimension.height);
-        }
-        SDL_UnlockMutex(media_session->lock);
     }
+    if (media_session->pending_width > 0 &&
+        (Uint32) (SDL_GetTicks() - media_session->pending_since) >= VIDEO_SIZE_SETTLE_MS) {
+        int width = media_session->pending_width, height = media_session->pending_height;
+        media_session->pending_width = 0;
+        media_session->pending_height = 0;
+        media_session->video_info.width = width;
+        media_session->video_info.height = height;
+        commons_log_info("Media", "Applying size %d*%d after it held for %u ms", width, height,
+                         (unsigned) VIDEO_SIZE_SETTLE_MS);
+        SS4S_PlayerVideoSizeChanged(media_session->player, width, height);
+    }
+    SDL_UnlockMutex(media_session->lock);
     SS4S_VideoFeedResult result = SS4S_PlayerVideoFeed(media_session->player, data->data + data->offset, data->size,
                                                        sflgs);
     switch (result) {

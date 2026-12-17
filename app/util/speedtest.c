@@ -23,7 +23,7 @@
 #define MIN_MEASURED_MS 3000
 #define CONNECT_TIMEOUT_MS 3000
 #define RECV_SLICE_MS 400
-#define IDLE_LIMIT_MS 3000
+#define IDLE_LIMIT_MS 2500
 #define MAX_SERVERS 8
 #define TAG "SpeedTest"
 
@@ -33,14 +33,16 @@ typedef struct url_t {
     char path[256];
 } url_t;
 
-/* Plain HTTP only. Closest to the Americas first; a server that can't be reached just costs a few seconds. */
+/* Plain HTTP only (this app has no TLS). Easy to swap for another server with speedtest.txt next to the settings.
+ * Only servers that answer a plain HTTP GET directly with the file are useful here: Cloudflare over HTTP sometimes
+ * refuses with 403 and the others in this list only redirect to HTTPS or are gone. Order: thinkbroadband answered
+ * in testing on the TV, then the closest big mirrors. */
 static const char *const builtin_servers[] = {
-        "http://speed.cloudflare.com/__down?bytes=100000000",
-        "http://mirror.wdc1.us.leaseweb.net/speedtest/100mb.bin",
-        "http://speedtest.atlanta.linode.com/100MB-atlanta.bin",
-        "http://proof.ovh.net/files/100Mb.dat",
-        "http://speedtest.tele2.net/100MB.zip",
         "http://ipv4.download.thinkbroadband.com/100MB.zip",
+        "http://ping.online.net/100Mo.dat",
+        "http://ash-speed.hetzner.com/100MB.bin",
+        "http://speedtest.belwue.net/100M",
+        "http://speed.cloudflare.com/__down?bytes=100000000",
 };
 
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -411,6 +413,11 @@ double speedtest_result(char *server, size_t size) {
 int speedtest_recommend_bitrate_kbps(double mbps) {
     static const int choices[] = {5000, 8000, 12000, 16000, 20000};
     double usable_kbps = mbps * 1000.0 * 0.5;
+    /* Measured fast enough for more than the proven 20 Mbit/s: Adaptive lets Steam use up to 30 Mbit/s but lower
+     * the rate when packets are lost, which matters on Wi-Fi where large keyframes break up. */
+    if (usable_kbps >= 30000.0) {
+        return -2;
+    }
     int pick = choices[0];
     for (size_t i = 0; i < sizeof(choices) / sizeof(choices[0]); i++) {
         if ((double) choices[i] <= usable_kbps) {
