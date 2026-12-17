@@ -8,7 +8,7 @@
 
 typedef struct support_fragment_t {
     lv_fragment_t base;
-    lv_coord_t col_dsc[3], row_dsc[5];
+    lv_coord_t col_dsc[3], row_dsc[6];
     lv_obj_t *win_content;
     int num_btns;
     app_t *app;
@@ -48,8 +48,9 @@ static void constructor(lv_fragment_t *self, void *args) {
     fragment->row_dsc[0] = LV_DPX(40);
     fragment->row_dsc[1] = LV_DPX(40);
     fragment->row_dsc[2] = LV_DPX(40);
-    fragment->row_dsc[3] = LV_GRID_FR(1);
-    fragment->row_dsc[4] = LV_GRID_TEMPLATE_LAST;
+    fragment->row_dsc[3] = LV_DPX(40);
+    fragment->row_dsc[4] = LV_GRID_FR(1);
+    fragment->row_dsc[5] = LV_GRID_TEMPLATE_LAST;
     fragment->num_btns = 0;
 }
 
@@ -70,6 +71,8 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *parent) {
     add_btn(fragment, fragment->win_content, "Get Help", &wiki_fragment_class);
     add_btn(fragment, fragment->win_content, "Feedback", &feedback_fragment_class);
     add_btn(fragment, fragment->win_content, "Detailed log", &debuglog_fragment_class);
+    // No page: this one closes the screen (user data NULL), for remotes whose Back key doesn't reach the app
+    add_btn(fragment, fragment->win_content, "Back", NULL);
 
     return win;
 }
@@ -90,7 +93,6 @@ static bool event_cb(lv_fragment_t *self, int code, void *data) {
 
 static lv_obj_t *add_btn(support_fragment_t *fragment, lv_obj_t *parent, const char *text,
                          const lv_fragment_class_t *cls) {
-    LV_ASSERT_NULL(cls);
     lv_obj_t *btn = lv_btn_create(parent);
     lv_obj_t *label = lv_label_create(btn);
     lv_label_set_text(label, text);
@@ -104,7 +106,7 @@ static void show_page(lv_fragment_t *self, const lv_fragment_class_t *cls) {
     support_fragment_t *fragment = (support_fragment_t *) self;
     lv_fragment_t *page = lv_fragment_create(cls, fragment->app);
     lv_fragment_manager_replace(self->child_manager, page, &fragment->win_content);
-    lv_obj_set_grid_cell(page->obj, LV_GRID_ALIGN_STRETCH, 1, 1, LV_GRID_ALIGN_STRETCH, 0, 4);
+    lv_obj_set_grid_cell(page->obj, LV_GRID_ALIGN_STRETCH, 1, 1, LV_GRID_ALIGN_STRETCH, 0, 5);
 }
 
 static void btn_click_cb(lv_event_t *e) {
@@ -114,6 +116,10 @@ static void btn_click_cb(lv_event_t *e) {
     }
     const lv_fragment_class_t *cls = lv_obj_get_user_data(target);
     lv_fragment_t *self = lv_event_get_user_data(e);
+    if (cls == NULL) {
+        app_ui_pop_top_fragment(((support_fragment_t *) self)->app->ui);
+        return;
+    }
     show_page(self, cls);
 }
 
@@ -141,8 +147,17 @@ static void btn_key_cb(lv_event_t *e) {
         }
         case LV_KEY_RIGHT: {
             // Only the log page has something to focus: the next object in the group is its scrollable box
-            if (lv_obj_get_user_data(target) == &debuglog_fragment_class) {
-                lv_group_focus_next(group);
+            lv_fragment_t *page = lv_fragment_manager_get_top(self->child_manager);
+            if (lv_obj_get_user_data(target) == &debuglog_fragment_class && page != NULL &&
+                page->cls == &debuglog_fragment_class) {
+                // The buttons come first in the group (Back is after this one), then the log box
+                for (int i = 0; i < 8; i++) {
+                    lv_group_focus_next(group);
+                    lv_obj_t *focused = lv_group_get_focused(group);
+                    if (focused != NULL && !lv_obj_check_type(focused, &lv_btn_class)) {
+                        break;
+                    }
+                }
             }
             break;
         }

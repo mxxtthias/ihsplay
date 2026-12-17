@@ -20,6 +20,19 @@ typedef struct keyboard_state_t {
     bool changed;
 } keyboard_state_t;
 
+/*
+ * The webOS remote's keys that have no SDL key code, as SDL-webOS numbers them (SDL_scancode.h, SDL_SCANCODE_WEBOS_*).
+ * Numbers, not names: the old SDL_WEBOS_SCANCODE_* macros this file used are gone since SDL-webOS 2.30, so the checks
+ * for them were compiled out and Back, Exit and the channel keys did nothing in the menus; and the new names exist
+ * only when the app is built against SDL-webOS. No other platform produces these scancodes.
+ */
+enum {
+    WEBOS_SCANCODE_CH_UP = 480,
+    WEBOS_SCANCODE_CH_DOWN = 481,
+    WEBOS_SCANCODE_BACK = 482,
+    WEBOS_SCANCODE_EXIT = 505,
+};
+
 static void read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data);
 
 static void handle_esc(keyboard_state_t *state);
@@ -57,11 +70,9 @@ void app_indev_keypad_sdl_key_event(lv_indev_t *indev, const SDL_KeyboardEvent *
     keyboard_state_t *state = indev->driver->user_data;
     uint32_t key = key_from_keysym(&event->keysym);
     if (key == 0) {
-#ifdef SDL_WEBOS_SCANCODE_EXIT
-        if (event->state == SDL_RELEASED && event->keysym.scancode == SDL_WEBOS_SCANCODE_EXIT) {
+        if (event->state == SDL_RELEASED && (int) event->keysym.scancode == WEBOS_SCANCODE_EXIT) {
             app_post_event(state->app, APP_UI_NAV_QUIT, NULL, NULL);
         }
-#endif
         return;
     }
     if (event->state == SDL_PRESSED) {
@@ -178,18 +189,16 @@ static uint32_t key_from_keysym(const SDL_Keysym *keysym) {
         case SDLK_TAB:
             return keysym->mod & KMOD_SHIFT ? LV_KEY_PREV : LV_KEY_NEXT;
         default:
-#ifdef SDL_WEBOS_SCANCODE_BACK
             switch ((int) keysym->scancode) {
-                case SDL_WEBOS_SCANCODE_BACK:
+                case WEBOS_SCANCODE_BACK:
                     return LV_KEY_ESC;
-                case SDL_WEBOS_SCANCODE_CH_UP:
+                case WEBOS_SCANCODE_CH_UP:
                     return LV_KEY_PREV;
-                case SDL_WEBOS_SCANCODE_CH_DOWN:
+                case WEBOS_SCANCODE_CH_DOWN:
                     return LV_KEY_NEXT;
                 default:
                     break;
             }
-#endif
             return 0;
     }
 }

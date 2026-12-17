@@ -7,17 +7,28 @@
 
 #include "settings/app_settings.h"
 #include "ui/app_ui.h"
+#include "util/speedtest.h"
 
 /*
- * Streaming settings. Each row is a button: OK (or LEFT/RIGHT) changes the value and UP/DOWN moves between rows.
- * The values are saved on every change and apply from the next stream (the session is configured when it starts).
+ * Streaming settings. Each row is a button: OK changes the value (LEFT/RIGHT too, for the two settings) and UP/DOWN
+ * moves between rows. The values are saved on every change and apply from the next stream (the session is configured
+ * when it starts). "Test connection speed" measures the TV's download speed and picks the bitrate from it.
  */
+
+enum {
+    ROW_BITRATE,
+    ROW_KEEP_PLAYING,
+    ROW_SPEED_TEST,
+    ROW_BACK,
+    ROW_COUNT,
+};
 
 typedef struct basic_fragment {
     lv_fragment_t base;
     app_t *app;
-    lv_obj_t *bitrate_btn;
-    lv_obj_t *keep_playing_btn;
+    lv_obj_t *rows[ROW_COUNT];
+    lv_obj_t *status;
+    lv_timer_t *timer;
 } basic_fragment;
 
 typedef struct bitrate_choice_t {
@@ -60,12 +71,21 @@ static int bitrate_index(int kbps) {
     return best;
 }
 
+static void set_row_text(lv_obj_t *row, const char *text) {
+    lv_label_set_text(lv_obj_get_child(row, 0), text);
+}
+
 static void update_labels(basic_fragment *fragment) {
     const app_settings_t *settings = fragment->app->settings;
-    lv_obj_t *label = lv_obj_get_child(fragment->bitrate_btn, 0);
-    lv_label_set_text_fmt(label, "Bitrate: %s", bitrate_choices[bitrate_index(settings->bitrate_kbps)].name);
-    label = lv_obj_get_child(fragment->keep_playing_btn, 0);
-    lv_label_set_text_fmt(label, "Keep playing after packet loss: %s", settings->keep_playing_after_loss ? "On" : "Off");
+    char text[96];
+    snprintf(text, sizeof(text), "Bitrate: %s", bitrate_choices[bitrate_index(settings->bitrate_kbps)].name);
+    set_row_text(fragment->rows[ROW_BITRATE], text);
+    snprintf(text, sizeof(text), "Keep playing after packet loss: %s", settings->keep_playing_after_loss ? "On" : "Off");
+    set_row_text(fragment->rows[ROW_KEEP_PLAYING], text);
+}
+
+static void set_status(basic_fragment *fragment, const char *text) {
+    lv_label_set_text(fragment->status, text);
 }
 
 static void change_bitrate(basic_fragment *fragment, int step) {
@@ -79,15 +99,75 @@ static void change_keep_playing(basic_fragment *fragment) {
     settings->keep_playing_after_loss = !settings->keep_playing_after_loss;
 }
 
+static int row_index(basic_fragment *fragment, lv_obj_t *obj) {
+    for (int i = 0; i < ROW_COUNT; i++) {
+        if (fragment->rows[i] == obj) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void speed_poll(lv_timer_t *timer) {
+    basic_fragment *fragment = timer->user_data;
+    speedtest_state_t state = speedtest_state();
+    char text[256];
+    if (state == SPEEDTEST_RUNNING) {
+        snprintf(text, sizeof(text), "Testing the connection... %.0f Mbps. Press Back to cancel.",
+                 speedtest_live_mbps());
+        set_status(fragment, text);
+        return;
+    }
+    lv_timer_del(timer);
+    fragment->timer = NULL;
+    if (state == SPEEDTEST_DONE) {
+        char server[128];
+        double mbps = speedtest_result(server, sizeof(server));
+        app_settings_t *settings = fragment->app->settings;
+        settings->bitrate_kbps = speedtest_recommend_bitrate_kbps(mbps);
+        app_settings_save_streaming(settings);
+        update_labels(fragment);
+        snprintf(text, sizeof(text), "The TV downloaded at %.0f Mbps (from %s). Bitrate set to %s: about half of that, "
+                                     "and never above 20 Mbps. This measures the internet connection, not the link "
+                                     "between the TV and the PC: if the picture still breaks up, choose a lower value.",
+                 mbps, server, bitrate_choices[bitrate_index(settings->bitrate_kbps)].name);
+        set_status(fragment, text);
+    } else if (state == SPEEDTEST_FAILED) {
+        set_status(fragment, "Couldn't reach a test server. Check that the TV is online. The bitrate was not changed.");
+    }
+    speedtest_reset();
+}
+
+static void start_speed_test(basic_fragment *fragment) {
+    if (fragment->timer != NULL) {
+        return;
+    }
+    speedtest_reset();
+    if (!speedtest_start()) {
+        set_status(fragment, "The last test is still stopping. Try again in a moment.");
+        return;
+    }
+    set_status(fragment, "Testing the connection... The TV downloads a test file for about 7 seconds.");
+    fragment->timer = lv_timer_create(speed_poll, 250, fragment);
+}
+
 static void row_clicked(lv_event_t *e) {
     basic_fragment *fragment = lv_event_get_user_data(e);
-    lv_obj_t *target = lv_event_get_target(e);
-    if (target == fragment->bitrate_btn) {
-        change_bitrate(fragment, 1);
-    } else if (target == fragment->keep_playing_btn) {
-        change_keep_playing(fragment);
-    } else {
-        return;
+    switch (row_index(fragment, lv_event_get_target(e))) {
+        case ROW_BITRATE:
+            change_bitrate(fragment, 1);
+            break;
+        case ROW_KEEP_PLAYING:
+            change_keep_playing(fragment);
+            break;
+        case ROW_SPEED_TEST:
+            start_speed_test(fragment);
+            return;
+        case ROW_BACK:
+            app_ui_pop_top_fragment(fragment->app->ui);
+            return;
+        default:
+            return;
     }
     app_settings_save_streaming(fragment->app->settings);
     update_labels(fragment);
@@ -96,26 +176,28 @@ static void row_clicked(lv_event_t *e) {
 static void list_key(lv_event_t *e) {
     basic_fragment *fragment = lv_event_get_user_data(e);
     lv_obj_t *target = lv_event_get_target(e);
-    if (!lv_obj_check_type(target, &lv_btn_class)) {
+    int index = row_index(fragment, target);
+    if (index < 0) {
         return;
     }
     lv_group_t *group = lv_obj_get_group(target);
-    switch (lv_event_get_key(e)) {
+    uint32_t key = lv_event_get_key(e);
+    switch (key) {
         case LV_KEY_UP:
-            if (target != fragment->bitrate_btn) {
+            if (index > 0) {
                 lv_group_focus_prev(group);
             }
             break;
         case LV_KEY_DOWN:
-            if (target != fragment->keep_playing_btn) {
+            if (index < ROW_COUNT - 1) {
                 lv_group_focus_next(group);
             }
             break;
         case LV_KEY_LEFT:
-        case LV_KEY_RIGHT: {
-            if (target == fragment->bitrate_btn) {
-                change_bitrate(fragment, lv_event_get_key(e) == LV_KEY_RIGHT ? 1 : -1);
-            } else if (target == fragment->keep_playing_btn) {
+        case LV_KEY_RIGHT:
+            if (index == ROW_BITRATE) {
+                change_bitrate(fragment, key == LV_KEY_RIGHT ? 1 : -1);
+            } else if (index == ROW_KEEP_PLAYING) {
                 change_keep_playing(fragment);
             } else {
                 break;
@@ -123,7 +205,6 @@ static void list_key(lv_event_t *e) {
             app_settings_save_streaming(fragment->app->settings);
             update_labels(fragment);
             break;
-        }
         default:
             break;
     }
@@ -142,21 +223,36 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_add_event_cb(list, list_key, LV_EVENT_KEY, fragment);
     lv_obj_add_event_cb(list, row_clicked, LV_EVENT_CLICKED, fragment);
 
-    fragment->bitrate_btn = settings_row_create(list);
-    fragment->keep_playing_btn = settings_row_create(list);
+    for (int i = 0; i < ROW_COUNT; i++) {
+        fragment->rows[i] = settings_row_create(list);
+    }
+    set_row_text(fragment->rows[ROW_SPEED_TEST], "Test connection speed and set the bitrate");
+    set_row_text(fragment->rows[ROW_BACK], "Back");
     update_labels(fragment);
 
-    lv_obj_t *hint = lv_label_create(list);
-    lv_obj_set_width(hint, LV_PCT(100));
-    lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(hint, "Changes apply the next time you start streaming. A lower bitrate is more stable on "
-                            "Wi-Fi; a higher one looks sharper but needs a clean connection. If the picture breaks "
-                            "up, or the stream ends, try a lower value.");
+    fragment->status = lv_label_create(list);
+    lv_obj_set_width(fragment->status, LV_PCT(100));
+    lv_label_set_long_mode(fragment->status, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(fragment->status, "Changes apply the next time you start streaming. A lower bitrate is more "
+                                        "stable on Wi-Fi; a higher one looks sharper but needs a clean connection. "
+                                        "If the picture breaks up or the stream ends, try a lower value.");
     return list;
+}
+
+static void obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
+    LV_UNUSED(obj);
+    basic_fragment *fragment = (basic_fragment *) self;
+    if (fragment->timer != NULL) {
+        lv_timer_del(fragment->timer);
+        fragment->timer = NULL;
+    }
+    // Leaving the screen stops a test that is running
+    speedtest_cancel();
 }
 
 const lv_fragment_class_t settings_basic_fragment_class = {
         .constructor_cb = constructor,
         .create_obj_cb = create_obj,
+        .obj_will_delete_cb = obj_will_delete,
         .instance_size = sizeof(basic_fragment),
 };
