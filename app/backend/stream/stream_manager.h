@@ -51,6 +51,9 @@ void stream_manager_set_viewport_size(stream_manager_t *manager, int width, int 
 
 bool stream_manager_is_overlay_opened(const stream_manager_t *manager);
 
+/** False briefly after opening the overlay so releasing the Back key/button that opened it won't close it at once. */
+bool stream_manager_can_close_overlay(const stream_manager_t *manager);
+
 void stream_manager_set_overlay_height(stream_manager_t *manager, int height);
 
 bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened);

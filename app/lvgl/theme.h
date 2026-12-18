@@ -4,21 +4,26 @@
 
 typedef struct app_ui_t app_ui_t;
 
-/* Steam Link palette derived from the app icon and splash gradient
- * (#1d70a0 -> #192a4c), darkened so the UI keeps its dark look. */
-#define APP_COLOR_BG_DEEP      0x101b33
-#define APP_COLOR_BG_MAIN      0x192a4c
-#define APP_COLOR_BG_PANEL     0x1e4a75
-#define APP_COLOR_ACCENT       0x6cc5f0
-#define APP_COLOR_FOCUS        0x1d70a0
-#define APP_COLOR_BORDER       0x3a7fb2
-#define APP_COLOR_TEXT         0xe3edf8
-#define APP_COLOR_TEXT_MUTED   0x94adc9
-#define APP_COLOR_PLAY         0x5c7e10
-#define APP_COLOR_PLAY_HOVER   0x75b022
-#define APP_COLOR_PLAY_PRESSED 0x4c6b22
+/* SteamOS × Liquid Glass palette: deep obsidian-blue backdrop so frosted
+ * translucent glass surfaces, specular white rims and Steam cyan/green focus
+ * halos pop clearly on a living-room TV. */
+#define APP_COLOR_BG_DEEP      0x080d18
+#define APP_COLOR_BG_MAIN      0x0f1b2f
+#define APP_COLOR_BG_PANEL     0x172b47
+#define APP_COLOR_GLASS_BG     0x122238
+#define APP_COLOR_GLASS_LIGHT  0x2b4e78
+#define APP_COLOR_ACCENT       0x66c0f4
+#define APP_COLOR_FOCUS        0x1a9fff
+#define APP_COLOR_BORDER       0x66c0f4
+#define APP_COLOR_TEXT         0xeaf2fb
+#define APP_COLOR_TEXT_MUTED   0x92abc7
+#define APP_COLOR_PLAY         0x4c6b22
+#define APP_COLOR_PLAY_HOVER   0x6fa720
+#define APP_COLOR_PLAY_PRESSED 0x3b5419
 #define APP_COLOR_PLAY_OUTLINE 0xbeee11
-#define APP_COLOR_PLAY_TEXT    0xd2e885
+#define APP_COLOR_PLAY_TEXT    0xd9f095
+#define APP_COLOR_DANGER       0x9e2f3c
+#define APP_COLOR_DANGER_FOCUS 0xd93f52
 
 void app_theme_init(lv_theme_t *theme, app_ui_t *ui);
 

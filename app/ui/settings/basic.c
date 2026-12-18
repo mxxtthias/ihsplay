@@ -206,6 +206,9 @@ static void list_key(lv_event_t *e) {
             } else if (index == ROW_KEEP_PLAYING) {
                 change_keep_playing(fragment);
             } else {
+                if (key == LV_KEY_LEFT) {
+                    lv_obj_focus_dir(target, LV_DIR_LEFT);
+                }
                 break;
             }
             app_settings_save_streaming(fragment->app->settings);
@@ -244,8 +247,11 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_clear_flag(status_box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_size(status_box, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_style_bg_color(status_box, lv_color_hex(APP_COLOR_BG_DEEP), 0);
-    lv_obj_set_style_bg_opa(status_box, LV_OPA_40, 0);
-    lv_obj_set_style_radius(status_box, LV_DPX(14), 0);
+    lv_obj_set_style_bg_opa(status_box, LV_OPA_50, 0);
+    lv_obj_set_style_border_width(status_box, LV_DPX(1), 0);
+    lv_obj_set_style_border_color(status_box, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(status_box, LV_OPA_10, 0);
+    lv_obj_set_style_radius(status_box, LV_DPX(18), 0);
     lv_obj_set_style_pad_all(status_box, LV_DPX(14), 0);
 
     fragment->status = lv_label_create(status_box);

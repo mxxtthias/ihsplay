@@ -153,6 +153,8 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
 
     lv_obj_t *info = lv_obj_create(content);
     lv_obj_remove_style_all(info);
+    lv_obj_set_width(info, 0);
+    lv_obj_set_height(info, LV_PCT(100));
     lv_obj_set_flex_grow(info, 1);
     lv_obj_clear_flag(info, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_layout(info, LV_LAYOUT_FLEX);
@@ -178,10 +180,13 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_remove_style_all(badge);
     lv_obj_clear_flag(badge, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_size(badge, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(badge, lv_color_hex(APP_COLOR_BG_PANEL), 0);
-    lv_obj_set_style_bg_opa(badge, LV_OPA_70, 0);
+    lv_obj_set_style_bg_color(badge, lv_color_hex(APP_COLOR_GLASS_LIGHT), 0);
+    lv_obj_set_style_bg_opa(badge, LV_OPA_30, 0);
+    lv_obj_set_style_border_width(badge, LV_DPX(1), 0);
+    lv_obj_set_style_border_color(badge, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(badge, LV_OPA_20, 0);
     lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_pad_hor(badge, LV_DPX(12), 0);
+    lv_obj_set_style_pad_hor(badge, LV_DPX(14), 0);
     lv_obj_set_style_pad_ver(badge, LV_DPX(4), 0);
     lv_obj_t *format_label = lv_label_create(badge);
     lv_obj_set_style_text_font(format_label, fragment->app->ui->font.small, 0);
@@ -209,8 +214,8 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_pad_gap(actions, LV_DPX(12), 0);
 
     lv_obj_t *resume = lv_btn_create(actions);
-    lv_obj_set_style_radius(resume, LV_DPX(16), 0);
-    lv_obj_set_style_pad_hor(resume, LV_DPX(20), 0);
+    lv_obj_set_style_radius(resume, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_pad_hor(resume, LV_DPX(22), 0);
     lv_obj_set_style_pad_ver(resume, LV_DPX(12), 0);
     lv_obj_set_style_pad_gap(resume, LV_DPX(10), 0);
     lv_obj_set_flex_flow(resume, LV_FLEX_FLOW_ROW);
@@ -227,8 +232,15 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     fragment->resume_btn = resume;
 
     lv_obj_t *quit = lv_btn_create(actions);
-    lv_obj_set_style_radius(quit, LV_DPX(16), 0);
-    lv_obj_set_style_pad_hor(quit, LV_DPX(20), 0);
+    lv_obj_set_style_radius(quit, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(quit, lv_color_hex(APP_COLOR_DANGER), 0);
+    lv_obj_set_style_bg_opa(quit, LV_OPA_70, 0);
+    lv_obj_set_style_border_color(quit, lv_color_hex(0xffa3b1), 0);
+    lv_obj_set_style_border_opa(quit, LV_OPA_40, 0);
+    lv_obj_set_style_bg_color(quit, lv_color_hex(APP_COLOR_DANGER_FOCUS), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_bg_opa(quit, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_shadow_color(quit, lv_color_hex(APP_COLOR_DANGER), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_pad_hor(quit, LV_DPX(22), 0);
     lv_obj_set_style_pad_ver(quit, LV_DPX(12), 0);
     lv_obj_set_style_pad_gap(quit, LV_DPX(10), 0);
     lv_obj_set_flex_flow(quit, LV_FLEX_FLOW_ROW);
@@ -238,9 +250,10 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_add_event_cb(quit, action_key_cb, LV_EVENT_KEY, self);
     lv_obj_t *quit_icon = lv_label_create(quit);
     lv_obj_add_style(quit_icon, &fragment->app->ui->styles.action_btn_label, 0);
-    lv_obj_set_style_text_color(quit_icon, lv_color_hex(APP_COLOR_ACCENT), 0);
+    lv_obj_set_style_text_color(quit_icon, lv_color_white(), 0);
     lv_label_set_text_static(quit_icon, BS_SYMBOL_POWER);
     lv_obj_t *quit_label = lv_label_create(quit);
+    lv_obj_set_style_text_color(quit_label, lv_color_white(), 0);
     lv_label_set_text_static(quit_label, "Disconnect");
     fragment->quit_btn = quit;
 

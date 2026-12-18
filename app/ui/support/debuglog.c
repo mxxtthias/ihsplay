@@ -166,12 +166,12 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *parent) {
     lv_obj_t *box = lv_obj_create(content);
     lv_obj_set_width(box, LV_PCT(100));
     lv_obj_set_flex_grow(box, 1);
-    lv_obj_set_style_bg_color(box, lv_color_hex(APP_COLOR_BG_DEEP), 0);
-    lv_obj_set_style_bg_opa(box, LV_OPA_70, 0);
-    lv_obj_set_style_radius(box, LV_DPX(16), 0);
+    lv_obj_set_style_bg_color(box, lv_color_hex(0x050911), 0);
+    lv_obj_set_style_bg_opa(box, LV_OPA_90, 0);
+    lv_obj_set_style_radius(box, LV_DPX(20), 0);
     lv_obj_set_style_border_width(box, LV_DPX(1), 0);
-    lv_obj_set_style_border_color(box, lv_color_hex(APP_COLOR_BORDER), 0);
-    lv_obj_set_style_border_opa(box, LV_OPA_40, 0);
+    lv_obj_set_style_border_color(box, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(box, LV_OPA_20, 0);
     lv_obj_set_style_pad_all(box, LV_DPX(14), 0);
     lv_obj_add_flag(box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_WITH_ARROW);
     lv_obj_set_scroll_dir(box, LV_DIR_VER);

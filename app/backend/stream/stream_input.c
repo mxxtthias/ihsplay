@@ -6,22 +6,33 @@
 #include "stream_manager_internal.h"
 #include "backend/input_manager.h"
 
-bool stream_input_handle_key_event(stream_manager_t *manager, const SDL_KeyboardEvent *event) {
+/* Numeric SDL-webOS / Android Back scancodes so detection works regardless of SDL header macro version. */
+enum {
+    STREAM_WEBOS_SCANCODE_BACK = 482,
+    STREAM_WEBOS_SCANCODE_EXIT = 505,
+};
+
+static bool is_overlay_back_key(const SDL_KeyboardEvent *event) {
+    int sc = (int) event->keysym.scancode;
+    if (sc == STREAM_WEBOS_SCANCODE_BACK || sc == STREAM_WEBOS_SCANCODE_EXIT || sc == SDL_SCANCODE_AC_BACK) {
+        return true;
+    }
+    if (event->keysym.sym == SDLK_ESCAPE || event->keysym.sym == SDLK_AC_BACK) {
+        return true;
+    }
 #if IHSPLAY_TARGET_WEBOS
-    SDL_Keysym keysym = event->keysym;
-    switch ((int) keysym.scancode) {
-        case SDL_SCANCODE_WEBOS_EXIT:
-        case SDL_SCANCODE_WEBOS_BACK: {
-            // Back opens the overlay (stream info and the disconnect choice) instead of ending the stream at once.
-            if (event->state == SDL_RELEASED) {
-                stream_manager_set_overlay_opened(manager, true);
-            }
-            return true;
-        }
+    if (sc == SDL_SCANCODE_WEBOS_EXIT || sc == SDL_SCANCODE_WEBOS_BACK) {
+        return true;
     }
 #endif
-    if (event->keysym.sym == SDLK_ESCAPE) {
-        if (event->state == SDL_RELEASED) {
+    return false;
+}
+
+bool stream_input_handle_key_event(stream_manager_t *manager, const SDL_KeyboardEvent *event) {
+    if (is_overlay_back_key(event)) {
+        // Open on release (short press) OR on key repeat (long press), so holding Back on a TV remote always opens
+        // the stream info + disconnect bar even if the OS eats or delays the release event.
+        if (event->state == SDL_RELEASED || (event->state == SDL_PRESSED && event->repeat != 0)) {
             stream_manager_set_overlay_opened(manager, true);
         }
         return true;

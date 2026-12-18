@@ -134,28 +134,35 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_clear_flag(detail, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_height(detail, LV_PCT(100));
     lv_obj_set_flex_grow(detail, 1);
-    lv_obj_set_style_bg_color(detail, lv_color_hex(APP_COLOR_BG_DEEP), 0);
-    lv_obj_set_style_bg_opa(detail, LV_OPA_50, 0);
-    lv_obj_set_style_radius(detail, LV_DPX(22), 0);
+    lv_obj_set_style_bg_color(detail, lv_color_hex(APP_COLOR_GLASS_BG), 0);
+    lv_obj_set_style_bg_opa(detail, LV_OPA_60, 0);
+    lv_obj_set_style_radius(detail, LV_DPX(26), 0);
     lv_obj_set_style_border_width(detail, LV_DPX(1), 0);
-    lv_obj_set_style_border_color(detail, lv_color_hex(APP_COLOR_BORDER), 0);
-    lv_obj_set_style_border_opa(detail, LV_OPA_30, 0);
+    lv_obj_set_style_border_color(detail, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(detail, LV_OPA_20, 0);
+    lv_obj_set_style_shadow_color(detail, lv_color_black(), 0);
+    lv_obj_set_style_shadow_opa(detail, LV_OPA_40, 0);
+    lv_obj_set_style_shadow_width(detail, LV_DPX(28), 0);
+    lv_obj_set_style_shadow_ofs_y(detail, LV_DPX(10), 0);
     fragment->detail = detail;
 
     for (int i = 0; i < SETTINGS_PANE_COUNT; i++) {
         lv_obj_t *btn = lv_btn_create(nav);
         lv_obj_set_width(btn, LV_PCT(100));
         lv_obj_set_height(btn, LV_DPX(52));
-        lv_obj_set_style_radius(btn, LV_DPX(14), 0);
+        lv_obj_set_style_radius(btn, LV_DPX(16), 0);
         lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_gap(btn, LV_DPX(12), 0);
         lv_obj_set_style_pad_ver(btn, LV_DPX(10), 0);
-        lv_obj_set_style_bg_color(btn, lv_color_darken(lv_color_hex(APP_COLOR_FOCUS), LV_OPA_20), LV_STATE_CHECKED);
-        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_CHECKED);
+        lv_obj_set_style_bg_color(btn, lv_color_hex(APP_COLOR_GLASS_LIGHT), LV_STATE_CHECKED);
+        lv_obj_set_style_bg_opa(btn, LV_OPA_70, LV_STATE_CHECKED);
         lv_obj_set_style_border_color(btn, lv_color_hex(APP_COLOR_ACCENT), LV_STATE_CHECKED);
-        lv_obj_set_style_border_opa(btn, LV_OPA_COVER, LV_STATE_CHECKED);
+        lv_obj_set_style_border_opa(btn, LV_OPA_60, LV_STATE_CHECKED);
         lv_obj_set_style_bg_color(btn, lv_color_hex(APP_COLOR_FOCUS), LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_bg_opa(btn, LV_OPA_80, LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_border_color(btn, lv_color_white(), LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_border_opa(btn, LV_OPA_70, LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
 
         lv_obj_t *icon = lv_label_create(btn);
         lv_obj_set_style_text_font(icon, fragment->app->ui->iconfont.heading3, 0);
@@ -203,19 +210,50 @@ static void obj_deleted(lv_fragment_t *self, lv_obj_t *obj) {
     LV_UNUSED(self);
 }
 
+static lv_obj_t *find_first_focusable(lv_obj_t *root) {
+    if (root == NULL) {
+        return NULL;
+    }
+    uint32_t count = lv_obj_get_child_cnt(root);
+    for (uint32_t i = 0; i < count; i++) {
+        lv_obj_t *child = lv_obj_get_child(root, (int32_t) i);
+        if (child == NULL) {
+            continue;
+        }
+        if (lv_obj_get_group(child) != NULL) {
+            return child;
+        }
+        lv_obj_t *nested = find_first_focusable(child);
+        if (nested != NULL) {
+            return nested;
+        }
+    }
+    return NULL;
+}
+
+static void bind_left_focus(lv_obj_t *root, lv_obj_t *nav_item) {
+    if (root == NULL || nav_item == NULL) {
+        return;
+    }
+    uint32_t count = lv_obj_get_child_cnt(root);
+    for (uint32_t i = 0; i < count; i++) {
+        lv_obj_t *child = lv_obj_get_child(root, (int32_t) i);
+        if (child == NULL) {
+            continue;
+        }
+        if (lv_obj_get_group(child) != NULL) {
+            lv_obj_set_dir_focus_obj(child, LV_DIR_LEFT, nav_item);
+        }
+        bind_left_focus(child, nav_item);
+    }
+}
+
 static lv_obj_t *pane_first_focusable(settings_fragment *fragment) {
     lv_fragment_t *pane = fragment->pane;
     if (pane == NULL || pane->obj == NULL) {
         return NULL;
     }
-    uint32_t count = lv_obj_get_child_cnt(pane->obj);
-    for (uint32_t i = 0; i < count; i++) {
-        lv_obj_t *child = lv_obj_get_child(pane->obj, (int32_t) i);
-        if (child != NULL && lv_obj_get_group(child) != NULL) {
-            return child;
-        }
-    }
-    return NULL;
+    return find_first_focusable(pane->obj);
 }
 
 static void show_pane(settings_fragment *fragment, int index) {
@@ -241,8 +279,9 @@ static void show_pane(settings_fragment *fragment, int index) {
     lv_fragment_manager_replace(fragment->base.child_manager, pane, &fragment->detail);
     lv_obj_t *first = pane_first_focusable(fragment);
     if (first != NULL && fragment->nav_items[index] != NULL) {
-        // UP from the first row of the pane comes back to the category that is selected on the left.
+        // UP from the first row (or LEFT from non-toggle controls) returns smoothly to the active category.
         lv_obj_set_dir_focus_obj(first, LV_DIR_TOP, fragment->nav_items[index]);
+        bind_left_focus(pane->obj, fragment->nav_items[index]);
     }
 }
 

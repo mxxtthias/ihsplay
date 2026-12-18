@@ -125,7 +125,8 @@ void stream_media_set_overlay_shown(stream_media_session_t *media_session, bool 
         SDL_LockMutex(media_session->lock);
         int ui_width = media_session->viewport_width, ui_height = media_session->viewport_height,
                 overlay_height = media_session->overlay_height;
-        if (ui_width <= 0 || ui_height <= 0 || overlay_height <= 0) {
+        if (ui_width <= 0 || ui_height <= 0 || overlay_height <= 0 ||
+            media_session->video_info.width <= 0 || media_session->video_info.height <= 0) {
             SDL_UnlockMutex(media_session->lock);
             return;
         }

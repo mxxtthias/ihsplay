@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "panes.h"
 
@@ -206,16 +207,94 @@ const lv_fragment_class_t settings_decoder_fragment_class = {
         .instance_size = sizeof(decoder_fragment),
 };
 
-/* About pane */
+/* About pane with live terminal/console tail */
+
+#define ABOUT_LOG_TAIL_SIZE 2560
+#define ABOUT_LOG_MAX_LINES 14
+#define ABOUT_LOG_REFRESH_MS 1000
 
 typedef struct about_fragment {
     lv_fragment_t base;
     app_t *app;
+    lv_obj_t *console_box;
+    lv_obj_t *console_text;
+    lv_timer_t *timer;
+    char *tail;
+    char *shown;
+    bool initialized;
 } about_fragment;
 
 static void about_ctor(lv_fragment_t *self, void *arg) {
     about_fragment *fragment = (about_fragment *) self;
     fragment->app = arg;
+}
+
+static size_t about_keep_last_lines(char *text, size_t len, int max_lines) {
+    if (len > 0 && text[len - 1] == '\n') {
+        text[--len] = '\0';
+    }
+    int lines = 0;
+    size_t start = 0;
+    for (size_t i = len; i > 0; i--) {
+        if (text[i - 1] == '\n') {
+            lines++;
+            if (lines >= max_lines) {
+                start = i;
+                break;
+            }
+        }
+    }
+    if (start > 0) {
+        memmove(text, text + start, len - start + 1);
+        len -= start;
+    }
+    return len;
+}
+
+static void about_refresh_console(about_fragment *fragment) {
+    if (fragment->tail == NULL || fragment->shown == NULL || fragment->console_text == NULL) {
+        return;
+    }
+    size_t len = applog_snapshot(fragment->tail, ABOUT_LOG_TAIL_SIZE);
+    len = about_keep_last_lines(fragment->tail, len, ABOUT_LOG_MAX_LINES);
+    const char *text = len > 0 ? fragment->tail : "$ waiting for log output...";
+    if (strcmp(fragment->shown, text) == 0) {
+        return;
+    }
+    snprintf(fragment->shown, ABOUT_LOG_TAIL_SIZE, "%s", text);
+    bool stick_to_bottom = !fragment->initialized;
+    if (fragment->console_box != NULL && !stick_to_bottom) {
+        stick_to_bottom = lv_obj_get_scroll_bottom(fragment->console_box) <= LV_DPX(36);
+    }
+    lv_label_set_text(fragment->console_text, text);
+    if (fragment->console_box != NULL && stick_to_bottom) {
+        lv_obj_update_layout(fragment->console_box);
+        lv_obj_scroll_by(fragment->console_box, 0, -lv_obj_get_scroll_bottom(fragment->console_box), LV_ANIM_OFF);
+    }
+    fragment->initialized = true;
+}
+
+static void about_console_timer_cb(lv_timer_t *timer) {
+    about_refresh_console(timer->user_data);
+}
+
+static void about_console_key_cb(lv_event_t *e) {
+    lv_obj_t *target = lv_event_get_current_target(e);
+    uint32_t key = lv_event_get_key(e);
+    if (key == LV_KEY_LEFT) {
+        lv_obj_focus_dir(target, LV_DIR_LEFT);
+    }
+}
+
+static lv_obj_t *about_term_dot(lv_obj_t *parent, uint32_t hex_color) {
+    lv_obj_t *dot = lv_obj_create(parent);
+    lv_obj_remove_style_all(dot);
+    lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(dot, LV_DPX(10), LV_DPX(10));
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(dot, lv_color_hex(hex_color), 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_90, 0);
+    return dot;
 }
 
 static lv_obj_t *about_create_obj(lv_fragment_t *self, lv_obj_t *container) {
@@ -245,21 +324,122 @@ static lv_obj_t *about_create_obj(lv_fragment_t *self, lv_obj_t *container) {
         free(os_str);
     }
 
-    settings_info_row_create(list, "Detailed log", applog_is_debug() ? "On" : "Off");
-    settings_info_row_create(list, "Log file", applog_path() != NULL ? applog_path() : "(none)");
+    /* Live terminal / console window (only the newest lines from the in-memory ring buffer). */
+    lv_obj_t *term = lv_obj_create(list);
+    lv_obj_remove_style_all(term);
+    lv_obj_clear_flag(term, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_width(term, LV_PCT(100));
+    lv_obj_set_flex_grow(term, 1);
+    lv_obj_set_layout(term, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(term, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_bg_color(term, lv_color_hex(0x050911), 0);
+    lv_obj_set_style_bg_opa(term, LV_OPA_90, 0);
+    lv_obj_set_style_radius(term, LV_DPX(20), 0);
+    lv_obj_set_style_border_width(term, LV_DPX(1), 0);
+    lv_obj_set_style_border_color(term, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(term, LV_OPA_20, 0);
+    lv_obj_set_style_pad_all(term, 0, 0);
 
-    lv_obj_t *note = lv_label_create(list);
-    lv_obj_set_width(note, LV_PCT(100));
-    lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(note, app->ui->font.small, 0);
-    lv_obj_set_style_text_color(note, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
-    lv_label_set_text_static(note, "Steam Link-style streaming interface for LG webOS and desktop, built with "
-                                    "ihslib, SS4S and LVGL. Layout inspired by Moonlight TV.");
+    lv_obj_t *term_bar = lv_obj_create(term);
+    lv_obj_remove_style_all(term_bar);
+    lv_obj_clear_flag(term_bar, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(term_bar, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_layout(term_bar, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(term_bar, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(term_bar, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_bg_color(term_bar, lv_color_hex(APP_COLOR_GLASS_BG), 0);
+    lv_obj_set_style_bg_opa(term_bar, LV_OPA_60, 0);
+    lv_obj_set_style_border_side(term_bar, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_width(term_bar, LV_DPX(1), 0);
+    lv_obj_set_style_border_color(term_bar, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(term_bar, LV_OPA_10, 0);
+    lv_obj_set_style_pad_hor(term_bar, LV_DPX(16), 0);
+    lv_obj_set_style_pad_ver(term_bar, LV_DPX(8), 0);
+
+    lv_obj_t *term_left = lv_obj_create(term_bar);
+    lv_obj_remove_style_all(term_left);
+    lv_obj_clear_flag(term_left, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(term_left, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_layout(term_left, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(term_left, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(term_left, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_gap(term_left, LV_DPX(7), 0);
+    about_term_dot(term_left, 0xff5f57);
+    about_term_dot(term_left, 0xfebc2e);
+    about_term_dot(term_left, 0x28c840);
+    lv_obj_t *term_title = lv_label_create(term_left);
+    lv_obj_set_style_text_font(term_title, app->ui->font.small, 0);
+    lv_obj_set_style_text_color(term_title, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
+    lv_obj_set_style_pad_left(term_title, LV_DPX(8), 0);
+    lv_label_set_text_static(term_title, "console  ·  live tail");
+
+    lv_obj_t *term_badge = lv_label_create(term_bar);
+    lv_obj_set_style_text_font(term_badge, app->ui->font.small, 0);
+    lv_obj_set_style_text_color(term_badge, lv_color_hex(applog_is_debug() ? APP_COLOR_PLAY_OUTLINE : APP_COLOR_ACCENT), 0);
+    lv_label_set_text_fmt(term_badge, "LIVE · %s", applog_is_debug() ? "DEBUG" : "INFO");
+
+    lv_obj_t *box = lv_obj_create(term);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_width(box, LV_PCT(100));
+    lv_obj_set_flex_grow(box, 1);
+    lv_obj_set_style_pad_all(box, LV_DPX(14), 0);
+    lv_obj_set_style_radius(box, LV_DPX(16), 0);
+    lv_obj_set_style_outline_width(box, LV_DPX(2), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_color(box, lv_color_hex(APP_COLOR_ACCENT), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_opa(box, LV_OPA_80, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_pad(box, -LV_DPX(2), LV_STATE_FOCUS_KEY);
+    lv_obj_add_flag(box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_WITH_ARROW);
+    lv_obj_set_scroll_dir(box, LV_DIR_VER);
+    lv_obj_add_event_cb(box, about_console_key_cb, LV_EVENT_KEY, fragment);
+
+    lv_obj_t *text = lv_label_create(box);
+    lv_obj_set_width(text, LV_PCT(100));
+    lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(text, app->ui->font.small, 0);
+    lv_obj_set_style_text_color(text, lv_color_hex(0xd0e6fa), 0);
+    lv_obj_set_style_text_line_space(text, LV_DPX(3), 0);
+
+    fragment->console_box = box;
+    fragment->console_text = text;
+    fragment->tail = malloc(ABOUT_LOG_TAIL_SIZE);
+    fragment->shown = calloc(1, ABOUT_LOG_TAIL_SIZE);
+    fragment->initialized = false;
+    about_refresh_console(fragment);
+
+    lv_group_t *group = lv_group_get_default();
+    if (group != NULL) {
+        lv_group_add_obj(group, box);
+    }
+    fragment->timer = lv_timer_create(about_console_timer_cb, ABOUT_LOG_REFRESH_MS, fragment);
     return list;
+}
+
+static void about_free(about_fragment *fragment) {
+    if (fragment->timer != NULL) {
+        lv_timer_del(fragment->timer);
+        fragment->timer = NULL;
+    }
+    free(fragment->tail);
+    fragment->tail = NULL;
+    free(fragment->shown);
+    fragment->shown = NULL;
+    fragment->console_box = NULL;
+    fragment->console_text = NULL;
+}
+
+static void about_obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
+    LV_UNUSED(obj);
+    about_free((about_fragment *) self);
+}
+
+static void about_destructor(lv_fragment_t *self) {
+    about_free((about_fragment *) self);
 }
 
 const lv_fragment_class_t settings_about_fragment_class = {
         .constructor_cb = about_ctor,
+        .destructor_cb = about_destructor,
         .create_obj_cb = about_create_obj,
+        .obj_will_delete_cb = about_obj_will_delete,
         .instance_size = sizeof(about_fragment),
 };

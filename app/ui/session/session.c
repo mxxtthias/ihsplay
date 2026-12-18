@@ -134,21 +134,28 @@ static void constructor(lv_fragment_t *self, void *args) {
     fragment->blank_cursor = SDL_CreateCursor(blank_pixel, blank_pixel, 1, 1, 0, 0);
 
     lv_coord_t overlay_height = LV_DPX(148);
+    lv_coord_t overlay_margin = LV_DPX(16);
 
     lv_style_init(&fragment->styles.overlay);
-    lv_style_set_border_side(&fragment->styles.overlay, LV_BORDER_SIDE_TOP);
-    lv_style_set_border_width(&fragment->styles.overlay, LV_DPX(2));
-    lv_style_set_border_color(&fragment->styles.overlay, lv_color_hex(APP_COLOR_ACCENT));
+    lv_style_set_border_side(&fragment->styles.overlay, LV_BORDER_SIDE_FULL);
+    lv_style_set_border_width(&fragment->styles.overlay, LV_DPX(1));
+    lv_style_set_border_color(&fragment->styles.overlay, lv_color_white());
+    lv_style_set_border_opa(&fragment->styles.overlay, LV_OPA_20);
     lv_style_set_bg_color(&fragment->styles.overlay, lv_color_hex(APP_COLOR_BG_DEEP));
-    lv_style_set_bg_opa(&fragment->styles.overlay, LV_OPA_90);
-    lv_style_set_radius(&fragment->styles.overlay, LV_DPX(20));
-    lv_style_set_pad_ver(&fragment->styles.overlay, LV_DPX(10));
-    lv_style_set_pad_hor(&fragment->styles.overlay, LV_DPX(32));
-    lv_style_set_width(&fragment->styles.overlay, LV_PCT(100));
+    lv_style_set_bg_opa(&fragment->styles.overlay, LV_OPA_80);
+    lv_style_set_shadow_color(&fragment->styles.overlay, lv_color_black());
+    lv_style_set_shadow_opa(&fragment->styles.overlay, LV_OPA_50);
+    lv_style_set_shadow_width(&fragment->styles.overlay, LV_DPX(32));
+    lv_style_set_shadow_ofs_y(&fragment->styles.overlay, LV_DPX(8));
+    lv_style_set_radius(&fragment->styles.overlay, LV_DPX(26));
+    lv_style_set_pad_ver(&fragment->styles.overlay, LV_DPX(14));
+    lv_style_set_pad_hor(&fragment->styles.overlay, LV_DPX(28));
+    lv_style_set_width(&fragment->styles.overlay, LV_PCT(96));
     lv_style_set_height(&fragment->styles.overlay, overlay_height);
     lv_style_set_align(&fragment->styles.overlay, LV_ALIGN_BOTTOM_MID);
+    lv_style_set_translate_y(&fragment->styles.overlay, -overlay_margin);
 
-    stream_manager_set_overlay_height(fragment->app->stream_manager, overlay_height);
+    stream_manager_set_overlay_height(fragment->app->stream_manager, overlay_height + overlay_margin);
 }
 
 static void destructor(lv_fragment_t *self) {
@@ -169,10 +176,13 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_size(overlay_hint, LV_SIZE_CONTENT, LV_DPX(60));
     lv_obj_set_style_bg_opa(overlay_hint, LV_OPA_80, 0);
     lv_obj_set_style_bg_color(overlay_hint, lv_color_hex(APP_COLOR_BG_DEEP), 0);
-    lv_obj_set_style_radius(overlay_hint, LV_DPX(18), 0);
+    lv_obj_set_style_radius(overlay_hint, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(overlay_hint, LV_DPX(1), 0);
-    lv_obj_set_style_border_color(overlay_hint, lv_color_hex(APP_COLOR_BORDER), 0);
-    lv_obj_set_style_border_opa(overlay_hint, LV_OPA_40, 0);
+    lv_obj_set_style_border_color(overlay_hint, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(overlay_hint, LV_OPA_20, 0);
+    lv_obj_set_style_shadow_color(overlay_hint, lv_color_black(), 0);
+    lv_obj_set_style_shadow_opa(overlay_hint, LV_OPA_40, 0);
+    lv_obj_set_style_shadow_width(overlay_hint, LV_DPX(20), 0);
     lv_obj_set_layout(overlay_hint, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(overlay_hint, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(overlay_hint, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
@@ -253,7 +263,10 @@ static bool event_cb(lv_fragment_t *self, int code, void *userdata) {
         case APP_UI_NAV_BACK: {
             stream_manager_t *stream_manager = fragment->app->stream_manager;
             if (stream_manager_is_overlay_opened(stream_manager)) {
-                stream_manager_set_overlay_opened(stream_manager, false);
+                // Ignore the release of the Back key/button that just opened the overlay.
+                if (stream_manager_can_close_overlay(stream_manager)) {
+                    stream_manager_set_overlay_opened(stream_manager, false);
+                }
                 return true;
             }
             return false;
@@ -460,8 +473,14 @@ static void set_overlay_visible(session_fragment_t *fragment, bool visible) {
     }
     app_ui_set_ignore_keys(fragment->app->ui, !visible);
     if (visible) {
+        if (fragment->overlay_hint != NULL) {
+            lv_obj_add_flag(fragment->overlay_hint, LV_OBJ_FLAG_HIDDEN);
+        }
         lv_fragment_t *overlay_fragment = lv_fragment_create(&streaming_overlay_class, fragment->app);
         lv_fragment_manager_replace(fragment->base.child_manager, overlay_fragment, &fragment->base.obj);
+        if (overlay_fragment->obj != NULL) {
+            lv_obj_move_foreground(overlay_fragment->obj);
+        }
         fragment->overlay = overlay_fragment;
     } else {
         lv_fragment_manager_remove(fragment->base.child_manager, fragment->overlay);

@@ -33,6 +33,7 @@ struct stream_manager_t {
     uint32_t stats_prev_ticks;
     int back_counter;
     bool overlay_opened;
+    uint32_t overlay_opened_ticks;
     bool requested_disconnect;
 
     int viewport_width, viewport_height;

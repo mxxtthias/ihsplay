@@ -54,7 +54,7 @@ static void back_timer_finish_main(app_t *app, void *context);
 
 static void grab_mouse(stream_manager_t *manager, bool grab);
 
-#define BACK_COUNTER_MAX 100
+#define BACK_COUNTER_MAX 45
 
 // Bits of event_context_t.value1 for a disconnect
 #define DISCONNECT_REQUESTED 1u
@@ -136,6 +136,7 @@ bool stream_manager_start_session(stream_manager_t *manager, const IHS_SessionIn
     manager->back_counter = 0;
     manager->back_timer = 0;
     manager->overlay_opened = false;
+    manager->overlay_opened_ticks = 0;
     manager->requested_disconnect = false;
 
     stream_media_session_t *media = stream_media_create(manager);
@@ -261,12 +262,32 @@ void stream_manager_set_overlay_height(stream_manager_t *manager, int height) {
     }
 }
 
+bool stream_manager_can_close_overlay(const stream_manager_t *manager) {
+    if (manager == NULL || !manager->overlay_opened) {
+        return false;
+    }
+    return (uint32_t) (SDL_GetTicks() - manager->overlay_opened_ticks) >= 600;
+}
+
 bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened) {
     app_assert_main_thread(manager->app);
     if (manager->state != STREAM_MANAGER_STATE_STREAMING) {
         return false;
     }
+    if (manager->overlay_opened == opened) {
+        return true;
+    }
     manager->overlay_opened = opened;
+    if (opened) {
+        manager->overlay_opened_ticks = SDL_GetTicks();
+        if (manager->back_timer != 0) {
+            SDL_RemoveTimer(manager->back_timer);
+            manager->back_timer = 0;
+        }
+        manager->back_counter = 0;
+        listeners_list_notify(manager->listeners, stream_manager_listener_t, overlay_progress_finished, true);
+    }
+    commons_log_info("Streaming", "Overlay %s", opened ? "opened" : "closed");
     stream_media_set_overlay_shown(manager->media, opened);
     if (opened) {
         app_post_event(manager->app, APP_UI_REQUEST_OVERLAY, NULL, NULL);
@@ -613,11 +634,14 @@ void stream_manager_user_mark(stream_manager_t *manager) {
     snprintf(text, sizeof(text), "Mark %d saved in the log", n);
     lv_obj_t *label = lv_label_create(lv_layer_top());
     lv_label_set_text(label, text);
-    lv_obj_set_style_bg_color(label, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(label, lv_color_hex(0x0c1626), 0);
     lv_obj_set_style_bg_opa(label, LV_OPA_80, 0);
+    lv_obj_set_style_border_width(label, LV_DPX(1), 0);
+    lv_obj_set_style_border_color(label, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(label, LV_OPA_20, 0);
     lv_obj_set_style_radius(label, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_text_color(label, lv_color_white(), 0);
-    lv_obj_set_style_pad_hor(label, LV_DPX(18), 0);
+    lv_obj_set_style_pad_hor(label, LV_DPX(20), 0);
     lv_obj_set_style_pad_ver(label, LV_DPX(10), 0);
     lv_obj_align(label, LV_ALIGN_TOP_MID, 0, LV_DPX(20));
     lv_timer_t *timer = lv_timer_create(toast_timer_cb, 2000, label);
