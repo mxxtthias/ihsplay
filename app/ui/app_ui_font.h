@@ -37,6 +37,9 @@ void app_ui_fontset_init_mem(app_ui_fontset_t *set, const char *name, const void
 
 void app_ui_fontset_init_file(app_ui_fontset_t *set, const char *path);
 
+/** Regular face for body/small text, optional bold face for headings (NULL reuses the regular face). */
+void app_ui_fontset_init_files(app_ui_fontset_t *set, const char *regular_path, const char *bold_path);
+
 void app_ui_fontset_init_fc(app_ui_fontset_t *set, const char *name);
 
 void app_ui_fontset_apply_fallback(app_ui_fontset_t *set, const app_ui_fontset_t*fallback);

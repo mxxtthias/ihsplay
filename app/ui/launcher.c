@@ -128,7 +128,7 @@ static void constructor(lv_fragment_t *self, void *arg) {
     lv_style_set_bg_color(&fragment->styles.play_btn, lv_color_hex(APP_COLOR_PLAY));
     lv_style_set_bg_opa(&fragment->styles.play_btn, LV_OPA_COVER);
     lv_style_set_border_width(&fragment->styles.play_btn, 0);
-    lv_style_set_radius(&fragment->styles.play_btn, LV_DPX(3));
+    lv_style_set_radius(&fragment->styles.play_btn, LV_DPX(22));
     lv_style_set_shadow_width(&fragment->styles.play_btn, LV_DPX(20));
     lv_style_set_shadow_color(&fragment->styles.play_btn, lv_color_hex(APP_COLOR_PLAY));
     lv_style_set_shadow_opa(&fragment->styles.play_btn, LV_OPA_30);
@@ -151,7 +151,7 @@ static void constructor(lv_fragment_t *self, void *arg) {
     lv_style_init(&fragment->styles.option_btn);
     lv_style_set_bg_color(&fragment->styles.option_btn, lv_color_hex(APP_COLOR_BG_PANEL));
     lv_style_set_bg_opa(&fragment->styles.option_btn, LV_OPA_COVER);
-    lv_style_set_radius(&fragment->styles.option_btn, LV_DPX(3));
+    lv_style_set_radius(&fragment->styles.option_btn, LV_DPX(16));
     lv_style_set_border_width(&fragment->styles.option_btn, LV_DPX(1));
     lv_style_set_border_color(&fragment->styles.option_btn, lv_color_hex(APP_COLOR_BORDER));
     lv_style_set_border_opa(&fragment->styles.option_btn, LV_OPA_50);
@@ -190,6 +190,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
 
     lv_obj_t *btn_settings = lv_btn_create(header);
     lv_obj_set_size(btn_settings, LV_DPX(40), LV_DPX(40));
+    lv_obj_set_style_radius(btn_settings, LV_RADIUS_CIRCLE, 0);
     lv_obj_t *btn_settings_icon = lv_label_create(btn_settings);
     lv_obj_set_style_text_font(btn_settings_icon, fragment->app->ui->iconfont.heading3, 0);
     lv_label_set_text_static(btn_settings_icon, BS_SYMBOL_GEAR_FILL);
@@ -199,6 +200,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
 
     lv_obj_t *btn_support = lv_btn_create(header);
     lv_obj_set_size(btn_support, LV_DPX(40), LV_DPX(40));
+    lv_obj_set_style_radius(btn_support, LV_RADIUS_CIRCLE, 0);
     lv_obj_t *btn_support_icon = lv_label_create(btn_support);
     lv_obj_set_style_text_font(btn_support_icon, fragment->app->ui->iconfont.heading3, 0);
     lv_label_set_text_static(btn_support_icon, BS_SYMBOL_QUESTION_CIRCLE_FILL);
@@ -208,6 +210,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
 
     lv_obj_t *btn_quit = lv_btn_create(header);
     lv_obj_set_size(btn_quit, LV_DPX(40), LV_DPX(40));
+    lv_obj_set_style_radius(btn_quit, LV_RADIUS_CIRCLE, 0);
     lv_obj_t *btn_quit_icon = lv_label_create(btn_quit);
     lv_obj_set_style_text_font(btn_quit_icon, fragment->app->ui->iconfont.heading3, 0);
     lv_label_set_text_static(btn_quit_icon, BS_SYMBOL_X_LG);

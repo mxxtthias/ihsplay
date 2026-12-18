@@ -6,6 +6,7 @@ target_sources(ihsplay PRIVATE
         hosts/hosts_fragment.c
         settings/settings.c
         settings/basic.c
+        settings/panes.c
         settings/widgets.c)
 
 add_subdirectory(common)

@@ -286,6 +286,14 @@ bool stream_manager_is_active(const stream_manager_t *manager) {
     return manager->state == STREAM_MANAGER_STATE_STREAMING;
 }
 
+bool stream_manager_get_info(const stream_manager_t *manager, stream_media_info_t *info) {
+    if (manager == NULL || info == NULL || manager->media == NULL) {
+        return false;
+    }
+    stream_media_get_info(manager->media, info);
+    return true;
+}
+
 static void session_initialized(IHS_Session *session, void *context) {
     stream_manager_t *manager = (stream_manager_t *) context;
     assert (manager->state == STREAM_MANAGER_STATE_CONNECTING);
@@ -480,7 +488,9 @@ static void grab_mouse(stream_manager_t *manager, bool grab) {
         SDL_SetRelativeMouseMode(SDL_FALSE);
         return;
     }
-    SDL_SetRelativeMouseMode(grab ? SDL_TRUE : SDL_FALSE);
+    // Direct pointer mode (the default on webOS for the LG Magic Remote) keeps absolute coordinates visible to SDL.
+    bool relative = grab && manager->app->settings->relmouse;
+    SDL_SetRelativeMouseMode(relative ? SDL_TRUE : SDL_FALSE);
 }
 
 
@@ -604,9 +614,11 @@ void stream_manager_user_mark(stream_manager_t *manager) {
     lv_obj_t *label = lv_label_create(lv_layer_top());
     lv_label_set_text(label, text);
     lv_obj_set_style_bg_color(label, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(label, LV_OPA_70, 0);
+    lv_obj_set_style_bg_opa(label, LV_OPA_80, 0);
+    lv_obj_set_style_radius(label, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_text_color(label, lv_color_white(), 0);
-    lv_obj_set_style_pad_all(label, LV_DPX(10), 0);
+    lv_obj_set_style_pad_hor(label, LV_DPX(18), 0);
+    lv_obj_set_style_pad_ver(label, LV_DPX(10), 0);
     lv_obj_align(label, LV_ALIGN_TOP_MID, 0, LV_DPX(20));
     lv_timer_t *timer = lv_timer_create(toast_timer_cb, 2000, label);
     lv_timer_set_repeat_count(timer, 1);

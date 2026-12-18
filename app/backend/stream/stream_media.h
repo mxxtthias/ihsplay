@@ -27,3 +27,12 @@ typedef struct stream_media_stats_t {
 } stream_media_stats_t;
 
 void stream_media_get_stats(stream_media_session_t *media_session, stream_media_stats_t *stats);
+
+typedef struct stream_media_info_t {
+    int width, height;
+    int audio_channels, audio_sample_rate;
+    /** "H.264", "HEVC", or "" if video has not started yet. */
+    const char *video_codec;
+} stream_media_info_t;
+
+void stream_media_get_info(stream_media_session_t *media_session, stream_media_info_t *info);

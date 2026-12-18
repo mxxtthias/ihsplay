@@ -45,6 +45,8 @@ struct stream_media_session_t {
     /* Pending video size waiting to settle (see VIDEO_SIZE_SETTLE_MS). Guarded by lock. */
     int pending_width, pending_height;
     Uint32 pending_since;
+    /* Current audio stream format for the overlay (guarded by lock). */
+    int audio_channels, audio_sample_rate;
 };
 
 static int audio_start(IHS_Session *session, const IHS_StreamAudioConfig *config, void *context);
@@ -193,6 +195,11 @@ static int audio_start(IHS_Session *session, const IHS_StreamAudioConfig *config
         return -1;
     }
     SDL_UnlockMutex(media_session->audio_lock);
+
+    SDL_LockMutex(media_session->lock);
+    media_session->audio_channels = (int) config->channels;
+    media_session->audio_sample_rate = (int) config->frequency;
+    SDL_UnlockMutex(media_session->lock);
 
     SS4S_AudioInfo info = {
             .codec = SS4S_AUDIO_PCM_S16LE,
@@ -435,4 +442,35 @@ void stream_media_get_stats(stream_media_session_t *media_session, stream_media_
     stats->video_dropped = (uint32_t) SDL_AtomicGet(&media_session->video_dropped);
     stats->audio_packets = (uint32_t) SDL_AtomicGet(&media_session->audio_packets);
     stats->audio_lost_frames = (uint32_t) SDL_AtomicGet(&media_session->audio_lost_frames);
+}
+
+void stream_media_get_info(stream_media_session_t *media_session, stream_media_info_t *info) {
+    if (info == NULL) {
+        return;
+    }
+    info->width = 0;
+    info->height = 0;
+    info->audio_channels = 0;
+    info->audio_sample_rate = 0;
+    info->video_codec = "";
+    if (media_session == NULL) {
+        return;
+    }
+    SDL_LockMutex(media_session->lock);
+    info->width = media_session->video_info.width;
+    info->height = media_session->video_info.height;
+    info->audio_channels = media_session->audio_channels;
+    info->audio_sample_rate = media_session->audio_sample_rate;
+    switch (media_session->video_info.codec) {
+        case SS4S_VIDEO_H264:
+            info->video_codec = "H.264";
+            break;
+        case SS4S_VIDEO_H265:
+            info->video_codec = "HEVC";
+            break;
+        default:
+            info->video_codec = "";
+            break;
+    }
+    SDL_UnlockMutex(media_session->lock);
 }

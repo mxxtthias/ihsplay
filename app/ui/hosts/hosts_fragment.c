@@ -239,7 +239,7 @@ static lv_obj_t *host_item_create(lv_obj_t *grid) {
     hosts_fragment *fragment = lv_obj_get_user_data(grid);
     lv_obj_t *item_view = lv_btn_create(grid);
     lv_group_remove_obj(item_view);
-    lv_obj_set_style_radius(item_view, 0, 0);
+    lv_obj_set_style_radius(item_view, LV_DPX(18), 0);
     lv_obj_set_layout(item_view, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(item_view, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(item_view, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);

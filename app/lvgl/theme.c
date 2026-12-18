@@ -87,7 +87,7 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_outline_opa(&styles->focused, LV_OPA_COVER);
     lv_style_set_outline_color(&styles->focused, accent_color);
     lv_style_set_outline_pad(&styles->focused, LV_DPX(4));
-    lv_style_set_radius(&styles->focused, LV_DPX(3));
+    lv_style_set_radius(&styles->focused, LV_DPX(14));
 
     lv_style_init(&styles->label);
     lv_style_set_text_font(&styles->label, ui->font.body);
@@ -95,12 +95,12 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
 
     lv_style_init(&styles->btn);
     lv_style_set_pad_all(&styles->btn, LV_DPX(12));
-    lv_style_set_radius(&styles->btn, LV_DPX(3));
+    lv_style_set_radius(&styles->btn, LV_DPX(16));
     lv_style_set_bg_color(&styles->btn, panel_color);
     lv_style_set_bg_opa(&styles->btn, LV_OPA_COVER);
     lv_style_set_border_width(&styles->btn, LV_DPX(1));
     lv_style_set_border_color(&styles->btn, lv_color_hex(APP_COLOR_BORDER));
-    lv_style_set_border_opa(&styles->btn, LV_OPA_50);
+    lv_style_set_border_opa(&styles->btn, LV_OPA_40);
     lv_style_set_text_color(&styles->btn, text_color);
 
     lv_style_init(&styles->btn_focused);
@@ -109,7 +109,7 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_border_color(&styles->btn_focused, accent_color);
     lv_style_set_border_opa(&styles->btn_focused, LV_OPA_COVER);
     lv_style_set_text_color(&styles->btn_focused, lv_color_white());
-    lv_style_set_shadow_width(&styles->btn_focused, LV_DPX(16));
+    lv_style_set_shadow_width(&styles->btn_focused, LV_DPX(18));
     lv_style_set_shadow_color(&styles->btn_focused, focus_color);
     lv_style_set_shadow_opa(&styles->btn_focused, LV_OPA_40);
 
@@ -118,23 +118,24 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_bg_opa(&styles->btn_pressed, LV_OPA_COVER);
 
     lv_style_init(&styles->dropdown_list);
-    lv_style_set_pad_ver(&styles->dropdown_list, LV_DPX(20));
-    lv_style_set_pad_hor(&styles->dropdown_list, LV_DPX(15));
-    lv_style_set_text_line_space(&styles->dropdown_list, LV_DPX(20));
+    lv_style_set_pad_ver(&styles->dropdown_list, LV_DPX(16));
+    lv_style_set_pad_hor(&styles->dropdown_list, LV_DPX(14));
+    lv_style_set_text_line_space(&styles->dropdown_list, LV_DPX(18));
+    lv_style_set_radius(&styles->dropdown_list, LV_DPX(16));
 
     lv_style_init(&styles->modal_bg);
     lv_style_set_bg_color(&styles->modal_bg, lv_color_hex(APP_COLOR_BG_DEEP));
-    lv_style_set_bg_opa(&styles->modal_bg, LV_OPA_COVER);
+    lv_style_set_bg_opa(&styles->modal_bg, LV_OPA_90);
     lv_style_set_border_width(&styles->modal_bg, LV_DPX(1));
-    lv_style_set_border_color(&styles->modal_bg, panel_color);
-    lv_style_set_border_opa(&styles->modal_bg, LV_OPA_COVER);
+    lv_style_set_border_color(&styles->modal_bg, lv_color_hex(APP_COLOR_BORDER));
+    lv_style_set_border_opa(&styles->modal_bg, LV_OPA_50);
     lv_style_set_shadow_color(&styles->modal_bg, lv_color_black());
     lv_style_set_shadow_opa(&styles->modal_bg, LV_OPA_50);
-    lv_style_set_shadow_width(&styles->modal_bg, LV_DPX(24));
+    lv_style_set_shadow_width(&styles->modal_bg, LV_DPX(28));
     lv_style_set_shadow_ofs_y(&styles->modal_bg, LV_DPX(12));
-    lv_style_set_radius(&styles->modal_bg, LV_DPX(4));
+    lv_style_set_radius(&styles->modal_bg, LV_DPX(22));
     lv_style_set_min_width(&styles->modal_bg, LV_DPX(480));
-    lv_style_set_max_width(&styles->modal_bg, LV_DPX(576));
+    lv_style_set_max_width(&styles->modal_bg, LV_DPX(620));
 
     lv_style_init(&styles->msgbox);
     lv_style_set_pad_top(&styles->msgbox, LV_DPX(16));
@@ -162,7 +163,7 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_init(&styles->msgbox_btns);
 
     lv_style_init(&styles->msgbox_btns_item);
-    lv_style_set_radius(&styles->msgbox_btns_item, LV_DPX(2));
+    lv_style_set_radius(&styles->msgbox_btns_item, LV_DPX(12));
     lv_style_set_text_font(&styles->msgbox_btns_item, ui->font.small);
     lv_style_set_text_color(&styles->msgbox_btns_item, accent_color);
 
@@ -182,11 +183,14 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
 
     lv_style_init(&styles->win_btn);
     lv_style_set_text_font(&styles->win_btn, ui->iconfont.heading3);
-    lv_style_set_radius(&styles->win_btn, LV_DPX(3));
+    lv_style_set_radius(&styles->win_btn, LV_DPX(14));
     lv_style_set_min_height(&styles->win_btn, LV_DPX(40));
     lv_style_set_max_height(&styles->win_btn, LV_DPX(40));
     lv_style_set_bg_color(&styles->win_btn, lv_color_hex(APP_COLOR_BG_DEEP));
     lv_style_set_bg_opa(&styles->win_btn, LV_OPA_60);
+    lv_style_set_border_width(&styles->win_btn, LV_DPX(1));
+    lv_style_set_border_color(&styles->win_btn, lv_color_hex(APP_COLOR_BORDER));
+    lv_style_set_border_opa(&styles->win_btn, LV_OPA_30);
 
     lv_style_init(&styles->win_header);
     lv_style_set_min_height(&styles->win_header, LV_DPX(64));

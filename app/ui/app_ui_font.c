@@ -29,13 +29,18 @@ void app_ui_fontset_init_mem(app_ui_fontset_t *set, const char *name, const void
 }
 
 void app_ui_fontset_init_file(app_ui_fontset_t *set, const char *path) {
-    lv_ft_info_t ft_info = {.name = path, .style = FT_FONT_STYLE_NORMAL};
-    set->body = load_font(&ft_info, set->sizes.body);
-    set->heading1 = load_font(&ft_info, set->sizes.heading1);
-    set->heading2 = load_font(&ft_info, set->sizes.heading2);
-    set->heading3 = load_font(&ft_info, set->sizes.heading3);
-    set->small = load_font(&ft_info, set->sizes.small);
-    set->huge = load_font(&ft_info, set->sizes.huge);
+    app_ui_fontset_init_files(set, path, NULL);
+}
+
+void app_ui_fontset_init_files(app_ui_fontset_t *set, const char *regular_path, const char *bold_path) {
+    lv_ft_info_t regular = {.name = regular_path, .style = FT_FONT_STYLE_NORMAL};
+    lv_ft_info_t bold = {.name = bold_path != NULL ? bold_path : regular_path, .style = FT_FONT_STYLE_NORMAL};
+    set->body = load_font(&regular, set->sizes.body);
+    set->heading1 = load_font(&bold, set->sizes.heading1);
+    set->heading2 = load_font(&bold, set->sizes.heading2);
+    set->heading3 = load_font(&bold, set->sizes.heading3);
+    set->small = load_font(&regular, set->sizes.small);
+    set->huge = load_font(&regular, set->sizes.huge);
 }
 
 void app_ui_fontset_init_fc(app_ui_fontset_t *set, const char *name) {

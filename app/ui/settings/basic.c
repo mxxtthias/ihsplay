@@ -7,6 +7,8 @@
 
 #include "settings/app_settings.h"
 #include "ui/app_ui.h"
+#include "lvgl/theme.h"
+#include "lvgl/ext/lv_dir_focus.h"
 #include "util/speedtest.h"
 
 /*
@@ -19,7 +21,6 @@ enum {
     ROW_BITRATE,
     ROW_KEEP_PLAYING,
     ROW_SPEED_TEST,
-    ROW_BACK,
     ROW_COUNT,
 };
 
@@ -71,17 +72,11 @@ static int bitrate_index(int kbps) {
     return best;
 }
 
-static void set_row_text(lv_obj_t *row, const char *text) {
-    lv_label_set_text(lv_obj_get_child(row, 0), text);
-}
-
 static void update_labels(basic_fragment *fragment) {
     const app_settings_t *settings = fragment->app->settings;
-    char text[96];
-    snprintf(text, sizeof(text), "Bitrate: %s", bitrate_choices[bitrate_index(settings->bitrate_kbps)].name);
-    set_row_text(fragment->rows[ROW_BITRATE], text);
-    snprintf(text, sizeof(text), "Keep playing after packet loss: %s", settings->keep_playing_after_loss ? "On" : "Off");
-    set_row_text(fragment->rows[ROW_KEEP_PLAYING], text);
+    settings_kv_row_set_value(fragment->rows[ROW_BITRATE], bitrate_choices[bitrate_index(settings->bitrate_kbps)].name);
+    settings_kv_row_set_value(fragment->rows[ROW_KEEP_PLAYING],
+                              settings->keep_playing_after_loss ? "Keep playing" : "Freeze");
 }
 
 static void set_status(basic_fragment *fragment, const char *text) {
@@ -172,9 +167,6 @@ static void row_clicked(lv_event_t *e) {
         case ROW_SPEED_TEST:
             start_speed_test(fragment);
             return;
-        case ROW_BACK:
-            app_ui_pop_top_fragment(fragment->app->ui);
-            return;
         default:
             return;
     }
@@ -193,12 +185,17 @@ static void list_key(lv_event_t *e) {
     uint32_t key = lv_event_get_key(e);
     switch (key) {
         case LV_KEY_UP:
-            if (index > 0) {
+            if (index == 0) {
+                // From the first row this moves back to the highlighted category on the left
+                if (!lv_obj_focus_dir(target, LV_DIR_TOP) && group != NULL) {
+                    lv_group_focus_prev(group);
+                }
+            } else if (group != NULL) {
                 lv_group_focus_prev(group);
             }
             break;
         case LV_KEY_DOWN:
-            if (index < ROW_COUNT - 1) {
+            if (index < ROW_COUNT - 1 && group != NULL) {
                 lv_group_focus_next(group);
             }
             break;
@@ -226,22 +223,36 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_size(list, LV_PCT(100), LV_PCT(100));
     lv_obj_set_layout(list, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_ver(list, LV_DPX(15), 0);
-    lv_obj_set_style_pad_hor(list, LV_DPX(20), 0);
-    lv_obj_set_style_pad_row(list, LV_DPX(10), 0);
+    lv_obj_set_style_pad_ver(list, LV_DPX(20), 0);
+    lv_obj_set_style_pad_hor(list, LV_DPX(24), 0);
+    lv_obj_set_style_pad_row(list, LV_DPX(12), 0);
     lv_obj_add_event_cb(list, list_key, LV_EVENT_KEY, fragment);
     lv_obj_add_event_cb(list, row_clicked, LV_EVENT_CLICKED, fragment);
 
-    for (int i = 0; i < ROW_COUNT; i++) {
-        fragment->rows[i] = settings_row_create(list);
-    }
-    set_row_text(fragment->rows[ROW_SPEED_TEST], "Test connection speed and set the bitrate");
-    set_row_text(fragment->rows[ROW_BACK], "Back");
+    lv_obj_t *title = lv_label_create(list);
+    lv_obj_set_style_text_font(title, fragment->app->ui->font.heading3, 0);
+    lv_obj_set_style_text_color(title, lv_color_hex(APP_COLOR_ACCENT), 0);
+    lv_label_set_text_static(title, "Streaming");
+
+    fragment->rows[ROW_BITRATE] = settings_kv_row_create(list, "Bitrate", "");
+    fragment->rows[ROW_KEEP_PLAYING] = settings_kv_row_create(list, "After packet loss", "");
+    fragment->rows[ROW_SPEED_TEST] = settings_kv_row_create(list, "Connection speed test", "Run test");
     update_labels(fragment);
 
-    fragment->status = lv_label_create(list);
+    lv_obj_t *status_box = lv_obj_create(list);
+    lv_obj_remove_style_all(status_box);
+    lv_obj_clear_flag(status_box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(status_box, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(status_box, lv_color_hex(APP_COLOR_BG_DEEP), 0);
+    lv_obj_set_style_bg_opa(status_box, LV_OPA_40, 0);
+    lv_obj_set_style_radius(status_box, LV_DPX(14), 0);
+    lv_obj_set_style_pad_all(status_box, LV_DPX(14), 0);
+
+    fragment->status = lv_label_create(status_box);
     lv_obj_set_width(fragment->status, LV_PCT(100));
     lv_label_set_long_mode(fragment->status, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(fragment->status, fragment->app->ui->font.small, 0);
+    lv_obj_set_style_text_color(fragment->status, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
     lv_label_set_text(fragment->status, "Changes apply the next time you start streaming. A lower bitrate is more "
                                         "stable on Wi-Fi; a higher one looks sharper but needs a clean connection. "
                                         "If the picture breaks up or the stream ends, try a lower value.");

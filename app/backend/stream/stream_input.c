@@ -1,4 +1,5 @@
 #include "app.h"
+#include "config.h"
 #include "ui/app_ui.h"
 
 #include "stream_input.h"
@@ -6,17 +7,15 @@
 #include "backend/input_manager.h"
 
 bool stream_input_handle_key_event(stream_manager_t *manager, const SDL_KeyboardEvent *event) {
-#ifdef __WEBOS__
+#if IHSPLAY_TARGET_WEBOS
     SDL_Keysym keysym = event->keysym;
     switch ((int) keysym.scancode) {
-        case SDL_SCANCODE_WEBOS_EXIT: {
+        case SDL_SCANCODE_WEBOS_EXIT:
+        case SDL_SCANCODE_WEBOS_BACK: {
+            // Back opens the overlay (stream info and the disconnect choice) instead of ending the stream at once.
             if (event->state == SDL_RELEASED) {
                 stream_manager_set_overlay_opened(manager, true);
             }
-            return true;
-        }
-        case SDL_SCANCODE_WEBOS_BACK: {
-            // TODO: Send ESC key
             return true;
         }
     }
@@ -50,10 +49,30 @@ bool stream_input_handle_mouse_event(stream_manager_t *manager, const SDL_Event 
             if (manager->app->settings->relmouse) {
                 IHS_SessionSendMouseMovement(manager->session, event->motion.xrel, event->motion.yrel);
             } else {
-                int w, h;
+                int w = 0, h = 0;
                 SDL_GetWindowSize(manager->app->ui->window, &w, &h);
-                IHS_SessionSendMousePosition(manager->session, (float) event->motion.x / (float) w,
-                                             (float) event->motion.y / (float) h);
+                if (w <= 0 || h <= 0) {
+                    return true;
+                }
+                float nx, ny;
+                if (manager->capture_width > 0 && manager->capture_height > 0) {
+                    float scale = SDL_min((float) w / (float) manager->capture_width,
+                                          (float) h / (float) manager->capture_height);
+                    float dst_w = (float) manager->capture_width * scale;
+                    float dst_h = (float) manager->capture_height * scale;
+                    float ofs_x = ((float) w - dst_w) / 2.0f;
+                    float ofs_y = ((float) h - dst_h) / 2.0f;
+                    nx = ((float) event->motion.x - ofs_x) / dst_w;
+                    ny = ((float) event->motion.y - ofs_y) / dst_h;
+                } else {
+                    nx = (float) event->motion.x / (float) w;
+                    ny = (float) event->motion.y / (float) h;
+                }
+                if (nx < 0.0f) nx = 0.0f;
+                if (nx > 1.0f) nx = 1.0f;
+                if (ny < 0.0f) ny = 0.0f;
+                if (ny > 1.0f) ny = 1.0f;
+                IHS_SessionSendMousePosition(manager->session, nx, ny);
             }
             return true;
         }

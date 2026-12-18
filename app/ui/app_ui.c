@@ -38,8 +38,11 @@ app_ui_t *app_ui_create(app_t *app, lv_disp_t *disp) {
     app_ui_fontset_set_default_size(ui, &ui->font);
     app_ui_fontset_set_default_size(ui, &ui->iconfont);
 
-    /* Bundled DejaVu for a consistent look on webOS; fall back to system sans-serif. */
-    if (access("fonts/UIFont.ttf", R_OK) == 0) {
+    /* Bundled Motiva Sans for a consistent Steam-like look on webOS; fall back to DejaVu then system sans-serif. */
+    if (access("fonts/MotivaSans-Regular.ttf", R_OK) == 0) {
+        const char *bold = access("fonts/MotivaSans-Bold.ttf", R_OK) == 0 ? "fonts/MotivaSans-Bold.ttf" : NULL;
+        app_ui_fontset_init_files(&ui->font, "fonts/MotivaSans-Regular.ttf", bold);
+    } else if (access("fonts/UIFont.ttf", R_OK) == 0) {
         app_ui_fontset_init_file(&ui->font, "fonts/UIFont.ttf");
     } else {
         app_ui_fontset_init_fc(&ui->font, "sans-serif");

@@ -133,16 +133,17 @@ static void constructor(lv_fragment_t *self, void *args) {
     const static Uint8 blank_pixel[1] = {0};
     fragment->blank_cursor = SDL_CreateCursor(blank_pixel, blank_pixel, 1, 1, 0, 0);
 
-    lv_coord_t overlay_height = LV_DPX(100);
+    lv_coord_t overlay_height = LV_DPX(148);
 
     lv_style_init(&fragment->styles.overlay);
     lv_style_set_border_side(&fragment->styles.overlay, LV_BORDER_SIDE_TOP);
     lv_style_set_border_width(&fragment->styles.overlay, LV_DPX(2));
     lv_style_set_border_color(&fragment->styles.overlay, lv_color_hex(APP_COLOR_ACCENT));
     lv_style_set_bg_color(&fragment->styles.overlay, lv_color_hex(APP_COLOR_BG_DEEP));
-    lv_style_set_bg_opa(&fragment->styles.overlay, LV_OPA_80);
-    lv_style_set_pad_ver(&fragment->styles.overlay, LV_DPX(5));
-    lv_style_set_pad_hor(&fragment->styles.overlay, LV_DPX(30));
+    lv_style_set_bg_opa(&fragment->styles.overlay, LV_OPA_90);
+    lv_style_set_radius(&fragment->styles.overlay, LV_DPX(20));
+    lv_style_set_pad_ver(&fragment->styles.overlay, LV_DPX(10));
+    lv_style_set_pad_hor(&fragment->styles.overlay, LV_DPX(32));
     lv_style_set_width(&fragment->styles.overlay, LV_PCT(100));
     lv_style_set_height(&fragment->styles.overlay, overlay_height);
     lv_style_set_align(&fragment->styles.overlay, LV_ALIGN_BOTTOM_MID);
@@ -168,6 +169,10 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_size(overlay_hint, LV_SIZE_CONTENT, LV_DPX(60));
     lv_obj_set_style_bg_opa(overlay_hint, LV_OPA_80, 0);
     lv_obj_set_style_bg_color(overlay_hint, lv_color_hex(APP_COLOR_BG_DEEP), 0);
+    lv_obj_set_style_radius(overlay_hint, LV_DPX(18), 0);
+    lv_obj_set_style_border_width(overlay_hint, LV_DPX(1), 0);
+    lv_obj_set_style_border_color(overlay_hint, lv_color_hex(APP_COLOR_BORDER), 0);
+    lv_obj_set_style_border_opa(overlay_hint, LV_OPA_40, 0);
     lv_obj_set_layout(overlay_hint, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(overlay_hint, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(overlay_hint, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
@@ -275,7 +280,7 @@ static void session_connected_main(const IHS_SessionInfo *info, void *context) {
 static void session_disconnected_main(const IHS_SessionInfo *info, bool requested, bool timed_out, void *context) {
     LV_UNUSED(info);
     session_fragment_t *fragment = (session_fragment_t *) context;
-//    SDL_SetCursor(SDL_GetDefaultCursor());
+    SDL_SetCursor(SDL_GetDefaultCursor());
     if (!requested) {
         static const char *btn_txts_ok[] = {"OK", ""};
         static const char *btn_txts_reconnect[] = {"Reconnect", "Close", ""};
@@ -381,7 +386,7 @@ static void session_cursor_image(IHS_Session *session, const IHS_StreamInputCurs
     cursor_t *cursor = NULL;
     for (int i = 0, j = array_list_size(fragment->cursors); i < j; ++i) {
         cursor_t *item = array_list_get(fragment->cursors, i);
-        if (item->id == image->width) {
+        if (item->id == image->cursorId) {
             cursor = item;
             break;
         }

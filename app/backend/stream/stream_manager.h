@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ihslib.h"
+#include "stream_media.h"
 
 #include <SDL.h>
 
@@ -57,6 +58,9 @@ bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened);
 void stream_manager_set_capture_size(stream_manager_t *manager, int width, int height);
 
 bool stream_manager_is_active(const stream_manager_t *manager);
+
+/** Copy the active media format (resolution, video codec, audio rate/channels) into info. */
+bool stream_manager_get_info(const stream_manager_t *manager, stream_media_info_t *info);
 
 /**
  * Puts "=== USER MARK n ===" and a snapshot of the stats in the log, and a short notice on the screen. For the user to
