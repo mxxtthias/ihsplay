@@ -138,6 +138,8 @@ bool stream_manager_start_session(stream_manager_t *manager, const IHS_SessionIn
     manager->back_timer = 0;
     manager->overlay_opened = false;
     manager->overlay_opened_ticks = 0;
+    manager->input_blocked = false;
+    manager->input_unblocked_ticks = 0;
     manager->requested_disconnect = false;
 
     stream_media_session_t *media = stream_media_create(manager);
@@ -180,7 +182,7 @@ bool stream_manager_intercept_event(const stream_manager_t *manager, const SDL_E
         // Ignore events when idle
         return false;
     }
-    if (manager->overlay_opened) {
+    if (manager->overlay_opened || manager->input_blocked) {
         // No input event should be handled when overlay opened
         return false;
     }
@@ -198,7 +200,7 @@ void stream_manager_handle_event(stream_manager_t *manager, const SDL_Event *eve
     if (manager->state != STREAM_MANAGER_STATE_STREAMING) {
         return;
     }
-    if (manager->overlay_opened) {
+    if (manager->overlay_opened || manager->input_blocked) {
         switch (event->type) {
             // Following events be always handled by IHS, even with overlay opened
             case SDL_CONTROLLERDEVICEADDED:
@@ -263,7 +265,32 @@ void stream_manager_set_overlay_height(stream_manager_t *manager, int height) {
     }
 }
 
+bool stream_manager_is_input_blocked(const stream_manager_t *manager) {
+    return manager != NULL && manager->input_blocked;
+}
+
+bool stream_manager_is_disconnecting(const stream_manager_t *manager) {
+    return manager != NULL && manager->requested_disconnect;
+}
+
+void stream_manager_set_input_blocked(stream_manager_t *manager, bool blocked) {
+    if (manager == NULL || manager->input_blocked == blocked) {
+        return;
+    }
+    manager->input_blocked = blocked;
+    if (!blocked) {
+        manager->input_unblocked_ticks = SDL_GetTicks();
+    }
+}
+
 bool stream_manager_can_close_overlay(const stream_manager_t *manager) {
+    if (manager != NULL && manager->overlay_opened) {
+        // Back inside the disconnect dialog (or just after it closed) must not also close the overlay.
+        if (manager->input_blocked ||
+            (uint32_t) (SDL_GetTicks() - manager->input_unblocked_ticks) < 700) {
+            return false;
+        }
+    }
     if (manager == NULL || !manager->overlay_opened) {
         return false;
     }

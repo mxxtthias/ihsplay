@@ -53,6 +53,14 @@ void stream_manager_set_viewport_size(stream_manager_t *manager, int width, int 
 
 bool stream_manager_is_overlay_opened(const stream_manager_t *manager);
 
+bool stream_manager_is_input_blocked(const stream_manager_t *manager);
+
+/** Blocks (or unblocks) every input event for the host without closing the overlay. */
+void stream_manager_set_input_blocked(stream_manager_t *manager, bool blocked);
+
+/** True once Disconnect was requested for the active stream. */
+bool stream_manager_is_disconnecting(const stream_manager_t *manager);
+
 /** False briefly after opening the overlay so releasing the Back key/button that opened it won't close it at once. */
 bool stream_manager_can_close_overlay(const stream_manager_t *manager);
 

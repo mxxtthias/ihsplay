@@ -36,6 +36,10 @@ struct stream_manager_t {
     int back_counter;
     bool overlay_opened;
     uint32_t overlay_opened_ticks;
+    /* True while the "Disconnect from ...?" dialog is open and after Disconnect is confirmed: nothing from the
+     * TV remote / pad may reach the host, and Back must not close the overlay under the dialog. */
+    bool input_blocked;
+    uint32_t input_unblocked_ticks;
     bool requested_disconnect;
 
     int viewport_width, viewport_height;

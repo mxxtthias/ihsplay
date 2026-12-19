@@ -36,11 +36,53 @@ static void obj_will_delete_cb(lv_fragment_t *self, lv_obj_t *obj);
 
 static void resume_clicked_cb(lv_event_t *e);
 
+/* Vertical distance (px) between the middle of a glyph's drawn shape and the middle of its line box. Flex centers
+ * boxes, so fonts whose glyphs sit high/low in the box (the icon font vs Motiva) look crooked next to each other. */
+static lv_coord_t glyph_ink_offset_y(const lv_font_t *font, uint32_t letter, lv_font_glyph_dsc_t *out) {
+    lv_font_glyph_dsc_t g;
+    if (font == NULL || !lv_font_get_glyph_dsc(font, &g, letter, 0)) {
+        return 0;
+    }
+    if (out != NULL) {
+        *out = g;
+    }
+    return (lv_coord_t) ((lv_font_get_line_height(font) - 2 * font->base_line - 2 * g.ofs_y - g.box_h) / 2);
+}
+
+static uint32_t first_codepoint(const char *utf8) {
+    const unsigned char *s = (const unsigned char *) utf8;
+    if (s[0] < 0x80) {
+        return s[0];
+    } else if ((s[0] & 0xE0) == 0xC0) {
+        return ((uint32_t) (s[0] & 0x1F) << 6) | (s[1] & 0x3F);
+    } else if ((s[0] & 0xF0) == 0xE0) {
+        return ((uint32_t) (s[0] & 0x0F) << 12) | ((uint32_t) (s[1] & 0x3F) << 6) | (s[2] & 0x3F);
+    }
+    return ((uint32_t) (s[0] & 0x07) << 18) | ((uint32_t) (s[1] & 0x3F) << 12) | ((uint32_t) (s[2] & 0x3F) << 6) |
+           (s[3] & 0x3F);
+}
+
+static void center_icon_ink(lv_obj_t *label, const lv_font_t *font, const char *symbol) {
+    lv_font_glyph_dsc_t g = {0};
+    lv_coord_t dy = glyph_ink_offset_y(font, first_codepoint(symbol), &g);
+    lv_coord_t dx = (lv_coord_t) (g.ofs_x + g.box_w / 2 - g.adv_w / 2);
+    lv_obj_set_style_translate_y(label, -dy, 0);
+    lv_obj_set_style_translate_x(label, -dx, 0);
+}
+
+static void center_text_ink(lv_obj_t *label, const lv_font_t *font) {
+    /* Capital and lower-case middles averaged: button labels are mostly lower case with a capital first letter. */
+    lv_coord_t dy = (glyph_ink_offset_y(font, 'H', NULL) + glyph_ink_offset_y(font, 'x', NULL)) / 2;
+    lv_obj_set_style_translate_y(label, -dy, 0);
+}
+
 static void quit_clicked_cb(lv_event_t *e);
 
 static void action_key_cb(lv_event_t *e);
 
 static void disconnect_confirm_cb(lv_event_t *e);
+
+static void disconnect_closed_cb(lv_event_t *e);
 
 static void stats_timer_cb(lv_timer_t *timer);
 
@@ -190,12 +232,12 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_t *resume_icon = lv_label_create(resume);
     lv_obj_set_style_text_font(resume_icon, fragment->app->ui->iconfont.heading3, 0);
     lv_obj_set_style_text_color(resume_icon, lv_color_white(), 0);
-    lv_obj_set_style_translate_y(resume_icon, -LV_DPX(1), 0);
     lv_label_set_text_static(resume_icon, BS_SYMBOL_PLAY_CIRCLE_FILL);
+    center_icon_ink(resume_icon, fragment->app->ui->iconfont.heading3, BS_SYMBOL_PLAY_CIRCLE_FILL);
     lv_obj_t *resume_label = lv_label_create(resume);
     lv_obj_set_style_text_font(resume_label, fragment->app->ui->font.heading3, 0);
     lv_obj_set_style_text_color(resume_label, lv_color_white(), 0);
-    lv_obj_set_style_translate_y(resume_label, -LV_DPX(2), 0); /* font metrics sit the text a little low */
+    center_text_ink(resume_label, fragment->app->ui->font.heading3);
     lv_label_set_text_static(resume_label, "Resume");
     fragment->resume_btn = resume;
 
@@ -220,12 +262,12 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_t *quit_icon = lv_label_create(quit);
     lv_obj_set_style_text_font(quit_icon, fragment->app->ui->iconfont.heading3, 0);
     lv_obj_set_style_text_color(quit_icon, lv_color_white(), 0);
-    lv_obj_set_style_translate_y(quit_icon, -LV_DPX(1), 0);
     lv_label_set_text_static(quit_icon, BS_SYMBOL_POWER);
+    center_icon_ink(quit_icon, fragment->app->ui->iconfont.heading3, BS_SYMBOL_POWER);
     lv_obj_t *quit_label = lv_label_create(quit);
     lv_obj_set_style_text_font(quit_label, fragment->app->ui->font.heading3, 0);
     lv_obj_set_style_text_color(quit_label, lv_color_white(), 0);
-    lv_obj_set_style_translate_y(quit_label, -LV_DPX(2), 0);
+    center_text_ink(quit_label, fragment->app->ui->font.heading3);
     lv_label_set_text_static(quit_label, "Disconnect");
     fragment->quit_btn = quit;
 
@@ -282,10 +324,21 @@ static void quit_clicked_cb(lv_event_t *e) {
     char title[192];
     snprintf(title, sizeof(title), "Disconnect from %s?", host != NULL ? host : "this host");
     static const char *btn_txts[] = {"Disconnect", "Cancel", ""};
+    /* From here on the TV remote / pad only drives this dialog, never the stream behind it. */
+    stream_manager_set_input_blocked(fragment->app->stream_manager, true);
     lv_obj_t *mbox = lv_msgbox_create(NULL, title, "The stream will end.", btn_txts, false);
     msgbox_fix_sizes(mbox, btn_txts);
     lv_obj_add_event_cb(mbox, disconnect_confirm_cb, LV_EVENT_VALUE_CHANGED, fragment->app);
+    lv_obj_add_event_cb(mbox, disconnect_closed_cb, LV_EVENT_DELETE, fragment->app);
     lv_obj_center(mbox);
+}
+
+/* Dialog gone: Cancel/Back hands control back to the overlay; Disconnect keeps input blocked until the stream ends. */
+static void disconnect_closed_cb(lv_event_t *e) {
+    app_t *app = lv_event_get_user_data(e);
+    if (!stream_manager_is_disconnecting(app->stream_manager)) {
+        stream_manager_set_input_blocked(app->stream_manager, false);
+    }
 }
 
 static void disconnect_confirm_cb(lv_event_t *e) {
