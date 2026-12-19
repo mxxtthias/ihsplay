@@ -131,10 +131,13 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
 
     lv_obj_t *title = lv_label_create(info);
     lv_obj_set_width(title, LV_PCT(100));
-    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+    /* No LV_LABEL_LONG_DOT here: that mode edits the text buffer in place when the text doesn't fit, and at
+     * creation time the parent column still has width 0, so it overwrote a read-only string literal and crashed
+     * the app as soon as the overlay opened. Clip + a normal (copied) text is safe. */
+    lv_label_set_long_mode(title, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_font(title, fragment->app->ui->font.heading2, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
-    lv_label_set_text_static(title, "Stream info");
+    lv_label_set_text(title, "Stream info");
 
     /* Plain wrapping text instead of a fixed pill: a long "1920 x 1080 / HEVC / Opus" line can no longer
      * push past its column and run underneath the buttons. */

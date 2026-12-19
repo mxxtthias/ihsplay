@@ -61,6 +61,8 @@ static bool event_cb(lv_fragment_t *self, int type, void *data);
 
 static lv_obj_t *launch_option_create_label_action(launcher_fragment *fragment, const char *icon, const char *label);
 
+static void launch_option_focus_cb(lv_event_t *e);
+
 static lv_obj_t *launch_option_get_label(lv_obj_t *obj);
 
 static void launch_option_set_text(lv_obj_t *obj, const char *label);
@@ -137,13 +139,12 @@ static void constructor(lv_fragment_t *self, void *arg) {
     lv_style_init(&fragment->styles.play_btn_focused);
     lv_style_set_bg_color(&fragment->styles.play_btn_focused, lv_color_hex(APP_COLOR_PLAY_HOVER));
     lv_style_set_bg_opa(&fragment->styles.play_btn_focused, LV_OPA_COVER);
-    lv_style_set_shadow_width(&fragment->styles.play_btn_focused, LV_DPX(22));
+    /* Same kind of glow the other buttons get, just green: no outline. */
+    lv_style_set_shadow_width(&fragment->styles.play_btn_focused, LV_DPX(18));
+    lv_style_set_shadow_spread(&fragment->styles.play_btn_focused, LV_DPX(1));
     lv_style_set_shadow_color(&fragment->styles.play_btn_focused, lv_color_hex(APP_COLOR_PLAY_HOVER));
-    lv_style_set_shadow_opa(&fragment->styles.play_btn_focused, LV_OPA_30);
-    lv_style_set_outline_width(&fragment->styles.play_btn_focused, LV_DPX(2));
-    lv_style_set_outline_color(&fragment->styles.play_btn_focused, lv_color_white());
-    lv_style_set_outline_opa(&fragment->styles.play_btn_focused, LV_OPA_80);
-    lv_style_set_outline_pad(&fragment->styles.play_btn_focused, LV_DPX(2));
+    lv_style_set_shadow_opa(&fragment->styles.play_btn_focused, LV_OPA_50);
+    lv_style_set_shadow_ofs_y(&fragment->styles.play_btn_focused, 0);
 
     lv_style_init(&fragment->styles.play_btn_pressed);
     lv_style_set_bg_color(&fragment->styles.play_btn_pressed, lv_color_hex(APP_COLOR_PLAY_PRESSED));
@@ -369,6 +370,11 @@ static lv_obj_t *launch_option_create_label_action(launcher_fragment *fragment, 
     lv_obj_t *icon_obj = lv_img_create(action);
     lv_obj_add_style(icon_obj, &fragment->styles.option_icon, 0);
     lv_img_set_src(icon_obj, icon);
+    /* The blue icon disappears on the blue focus fill: swap it to white while the option is selected. */
+    lv_obj_add_event_cb(action, launch_option_focus_cb, LV_EVENT_FOCUSED, NULL);
+    lv_obj_add_event_cb(action, launch_option_focus_cb, LV_EVENT_DEFOCUSED, NULL);
+    lv_obj_add_event_cb(action, launch_option_focus_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(action, launch_option_focus_cb, LV_EVENT_RELEASED, NULL);
 
     lv_obj_t *label_obj = lv_label_create(action);
     lv_obj_set_flex_grow(label_obj, 1);
@@ -452,4 +458,17 @@ static const IHS_HostInfo *get_selected_host(launcher_fragment *fragment) {
         }
     }
     return host;
+}
+
+static void launch_option_focus_cb(lv_event_t *e) {
+    lv_obj_t *action = lv_event_get_current_target(e);
+    lv_obj_t *icon = lv_obj_get_child(action, 0);
+    if (icon == NULL) {
+        return;
+    }
+    bool highlighted = lv_obj_has_state(action, LV_STATE_FOCUSED) || lv_obj_has_state(action, LV_STATE_PRESSED);
+    if (lv_event_get_code(e) == LV_EVENT_DEFOCUSED) {
+        highlighted = false;
+    }
+    lv_obj_set_style_text_color(icon, highlighted ? lv_color_white() : lv_color_hex(APP_COLOR_ACCENT), 0);
 }
