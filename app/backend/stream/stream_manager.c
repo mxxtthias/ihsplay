@@ -315,6 +315,33 @@ bool stream_manager_get_info(const stream_manager_t *manager, stream_media_info_
     return true;
 }
 
+bool stream_manager_get_stats(const stream_manager_t *manager, stream_manager_stats_t *stats) {
+    if (manager == NULL || stats == NULL) {
+        return false;
+    }
+    *stats = manager->last_stats;
+    return stats->valid;
+}
+
+bool stream_manager_format_stats(const stream_manager_t *manager, char *out, size_t size) {
+    stream_manager_stats_t stats;
+    if (out == NULL || size == 0 || !stream_manager_get_stats(manager, &stats)) {
+        return false;
+    }
+    if (stats.gave_up > 0) {
+        snprintf(out, size, "%u fps  ·  %.1f Mbps  ·  RTT %.0f ms\n"
+                            "Lost %u  ·  FEC %u  ·  Rexmit %u  ·  Gave up %u  ·  Dropped %u",
+                 stats.fps, stats.kbps / 1000.0, stats.rtt_ms, stats.lost, stats.fec_recovered,
+                 stats.rexmit, stats.gave_up, stats.dropped);
+    } else {
+        snprintf(out, size, "%u fps  ·  %.1f Mbps  ·  RTT %.0f ms\n"
+                            "Lost %u  ·  FEC %u  ·  Rexmit %u  ·  Dropped %u",
+                 stats.fps, stats.kbps / 1000.0, stats.rtt_ms, stats.lost, stats.fec_recovered,
+                 stats.rexmit, stats.dropped);
+    }
+    return true;
+}
+
 static void session_initialized(IHS_Session *session, void *context) {
     stream_manager_t *manager = (stream_manager_t *) context;
     assert (manager->state == STREAM_MANAGER_STATE_CONNECTING);
@@ -433,6 +460,7 @@ static void session_connected_main(app_t *app, void *context) {
     (void) app;
     event_context_t *ec = context;
     stream_manager_t *manager = ec->manager;
+    memset(&manager->last_stats, 0, sizeof(manager->last_stats));
     listeners_list_notify(manager->listeners, stream_manager_listener_t, connected, (const IHS_SessionInfo *) ec->arg1);
     memset(&manager->stats_prev, 0, sizeof(manager->stats_prev));
     input_stats_get(&manager->input_prev);
@@ -569,12 +597,25 @@ static void log_stats(stream_manager_t *manager) {
         elapsed_ms = 1;
     }
     manager->stats_prev_ticks = now_ticks;
+    uint32_t fps = (uint32_t) ((uint64_t) (m.video_frames - pm->video_frames) * 1000 / elapsed_ms);
+    uint32_t kbps = (uint32_t) ((uint64_t) (m.video_bytes - pm->video_bytes) * 8 / elapsed_ms);
+    uint32_t dropped = m.video_dropped - pm->video_dropped;
+    /* Snapshot for the UI: the overlay and dialogs read these values instead of parsing the log line. */
+    manager->last_stats = (stream_manager_stats_t) {
+            .valid = true,
+            .fps = fps,
+            .kbps = kbps,
+            .dropped = dropped,
+            .lost = s.videoPacketsLost,
+            .fec_recovered = s.fecRecovered,
+            .rtt_ms = (double) s.roundTripMs,
+            .rexmit = s.retransmissions,
+            .gave_up = s.retransmitGaveUp,
+    };
     commons_log_info("STATS", "fps=%u kbps=%u dropped=%u | pkts=%u lost=%u(+%u) lostRep=%u(+%u) fec=%d rec=%u unrec=%u"
                               " | rtt=%.0fms | audio=%u lost=%u | rexmit=%u(+%u) gaveUp=%u maxDelay=%ums"
                               " ackCum=%u(+%u) | hidFull=%u(+%u) hidSlow=%u",
-                     (uint32_t) ((uint64_t) (m.video_frames - pm->video_frames) * 1000 / elapsed_ms),
-                     (uint32_t) ((uint64_t) (m.video_bytes - pm->video_bytes) * 8 / elapsed_ms),
-                     m.video_dropped - pm->video_dropped, s.videoPackets, s.videoPacketsLost,
+                     fps, kbps, dropped, s.videoPackets, s.videoPacketsLost,
                      s.videoPacketsLost - ps->videoPacketsLost, s.lostReports, s.lostReports - ps->lostReports,
                      s.fec, s.fecRecovered, s.fecUnrecoverable, (double) s.roundTripMs,
                      m.audio_packets - pm->audio_packets, m.audio_lost_frames - pm->audio_lost_frames,

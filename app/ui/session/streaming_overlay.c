@@ -8,7 +8,6 @@
 #include "ui/app_ui.h"
 #include "lvgl/theme.h"
 #include "backend/stream_manager.h"
-#include "util/applog.h"
 #include "session.h"
 
 #define OVERLAY_REFRESH_MS 1000
@@ -44,7 +43,7 @@ static void disconnect_confirm_cb(lv_event_t *e);
 
 static void stats_timer_cb(lv_timer_t *timer);
 
-static bool format_stats(char *out, size_t size);
+static bool format_stats(streaming_overlay_fragment_t *fragment, char *out, size_t size);
 
 static void update_info(streaming_overlay_fragment_t *fragment);
 
@@ -65,43 +64,12 @@ static void constructor_cb(lv_fragment_t *self, void *args) {
 static void destructor_cb(lv_fragment_t *self) {
 }
 
-/* Build a readable summary from the last STATS log line (matching moonlight-tv style). */
-static bool format_stats(char *out, size_t size) {
-    char raw[320];
-    if (size == 0 || applog_last_stats(raw, sizeof(raw)) <= 0) {
+/* Build a readable summary from the structured stats (matching moonlight-tv style). */
+static bool format_stats(streaming_overlay_fragment_t *fragment, char *out, size_t size) {
+    if (size == 0) {
         return false;
     }
-    unsigned fps = 0, kbps = 0, dropped = 0, lost = 0, rec = 0, rexmit = 0, gave_up = 0;
-    double rtt = 0;
-    sscanf(raw, "fps=%u kbps=%u dropped=%u", &fps, &kbps, &dropped);
-    const char *p = strstr(raw, "lost=");
-    if (p != NULL) {
-        sscanf(p, "lost=%u", &lost);
-    }
-    p = strstr(raw, "rec=");
-    if (p != NULL) {
-        sscanf(p, "rec=%u", &rec);
-    }
-    p = strstr(raw, "rtt=");
-    if (p != NULL) {
-        sscanf(p, "rtt=%lf", &rtt);
-    }
-    p = strstr(raw, "rexmit=");
-    if (p != NULL) {
-        sscanf(p, "rexmit=%u", &rexmit);
-    }
-    p = strstr(raw, "gaveUp=");
-    if (p != NULL) {
-        sscanf(p, "gaveUp=%u", &gave_up);
-    }
-    if (gave_up > 0) {
-        snprintf(out, size, "%u fps  ·  %.1f Mbps  ·  RTT %.0f ms\nLost %u  ·  FEC %u  ·  Rexmit %u  ·  Gave up %u  ·  Dropped %u",
-                 fps, kbps / 1000.0, rtt, lost, rec, rexmit, gave_up, dropped);
-    } else {
-        snprintf(out, size, "%u fps  ·  %.1f Mbps  ·  RTT %.0f ms\nLost %u  ·  FEC %u  ·  Rexmit %u  ·  Dropped %u",
-                 fps, kbps / 1000.0, rtt, lost, rec, rexmit, dropped);
-    }
-    return true;
+    return stream_manager_format_stats(fragment->app->stream_manager, out, size);
 }
 
 static void update_info(streaming_overlay_fragment_t *fragment) {
@@ -126,7 +94,7 @@ static void update_info(streaming_overlay_fragment_t *fragment) {
     }
 
     char stats[256];
-    if (format_stats(stats, sizeof(stats))) {
+    if (format_stats(fragment, stats, sizeof(stats))) {
         lv_label_set_text(fragment->stats_label, stats);
     } else {
         lv_label_set_text_static(fragment->stats_label, "Waiting for the first statistics line...");
@@ -308,7 +276,7 @@ static void quit_clicked_cb(lv_event_t *e) {
     const char *host = session_fragment != NULL ? session_fragment_get_host_name(session_fragment) : NULL;
     char text[640];
     char stats[256];
-    if (format_stats(stats, sizeof(stats))) {
+    if (format_stats(fragment, stats, sizeof(stats))) {
         snprintf(text, sizeof(text), "Disconnect from %s?\n\n%s\n\nThe stream will end.", host != NULL ? host : "this host",
                  stats);
     } else {

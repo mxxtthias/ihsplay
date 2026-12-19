@@ -313,10 +313,10 @@ static void session_disconnected_main(const IHS_SessionInfo *info, bool requeste
             size_t used = strlen(text);
             snprintf(text + used, sizeof(text) - used, "\n\nLast problems:\n%s", issues);
         }
-        char stats[320];
-        if (applog_last_stats(stats, sizeof(stats)) > 0) {
+        char stats_text[256];
+        if (stream_manager_format_stats(fragment->app->stream_manager, stats_text, sizeof(stats_text))) {
             size_t used = strlen(text);
-            snprintf(text + used, sizeof(text) - used, "\n\nLast stats: %s", stats);
+            snprintf(text + used, sizeof(text) - used, "\n\nLast stats:\n%s", stats_text);
         }
         // A session without a key (debug builds only) has nothing to reconnect to
         bool can_reconnect = fragment->args.session.sessionKeyLen > 0;

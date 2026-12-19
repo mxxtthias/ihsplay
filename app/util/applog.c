@@ -250,10 +250,6 @@ static void log_locked(commons_log_level level, const char *tag, const char *lin
     last_line_ms = now;
 }
 
-#define APPLOG_STATS_LEN 320
-static char stats_line[APPLOG_STATS_LEN];
-
-
 /* The most recent log lines, kept in memory so the app can show them without the log file (a plain circular text buffer) */
 #define APPLOG_TAIL_SIZE (48 * 1024)
 #define APPLOG_TAIL_LINE 230
@@ -366,16 +362,6 @@ static void issue_record_locked(const char *tag, const char *body, size_t body_l
     issues_next = (issues_next + 1) % APPLOG_ISSUES;
 }
 
-int applog_last_stats(char *out, size_t size) {
-    if (out == NULL || size == 0) {
-        return 0;
-    }
-    pthread_mutex_lock(&lock);
-    snprintf(out, size, "%s", stats_line);
-    pthread_mutex_unlock(&lock);
-    return out[0] != '\0' ? 1 : 0;
-}
-
 int applog_recent_issues(char *out, size_t size, int max_age_s) {
     if (out == NULL || size == 0) {
         return 0;
@@ -438,17 +424,6 @@ void __wrap_commons_log_vprintf(commons_log_level level, const char *tag, const 
     }
     if (level <= COMMONS_LOG_LEVEL_WARN) {
         issue_record_locked(tag, line + body_offset, (size_t) len - body_offset);
-    }
-    if (strcmp(tag, "STATS") == 0) {
-        size_t n = (size_t) len - body_offset;
-        while (n > 0 && (line[body_offset + n - 1] == '\n' || line[body_offset + n - 1] == '\r')) {
-            n--;
-        }
-        if (n >= sizeof(stats_line)) {
-            n = sizeof(stats_line) - 1;
-        }
-        memcpy(stats_line, line + body_offset, n);
-        stats_line[n] = '\0';
     }
     if (closed) {
         // Nothing to do

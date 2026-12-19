@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stddef.h>
+
 #include "ihslib.h"
 #include "stream_media.h"
 
@@ -64,6 +66,24 @@ bool stream_manager_is_active(const stream_manager_t *manager);
 
 /** Copy the active media format (resolution, video codec, audio rate/channels) into info. */
 bool stream_manager_get_info(const stream_manager_t *manager, stream_media_info_t *info);
+
+typedef struct stream_manager_stats_t {
+    bool valid;
+    uint32_t fps;
+    uint32_t kbps;
+    uint32_t dropped;
+    uint32_t lost;
+    uint32_t fec_recovered;
+    double rtt_ms;
+    uint32_t rexmit;
+    uint32_t gave_up;
+} stream_manager_stats_t;
+
+/** Latest STATS snapshot (fps, bitrate, losses, RTT) of the active or last stream. */
+bool stream_manager_get_stats(const stream_manager_t *manager, stream_manager_stats_t *stats);
+
+/** Format a short summary of the latest stats for display. Returns false if there are none yet. */
+bool stream_manager_format_stats(const stream_manager_t *manager, char *out, size_t size);
 
 /**
  * Puts "=== USER MARK n ===" and a snapshot of the stats in the log, and a short notice on the screen. For the user to

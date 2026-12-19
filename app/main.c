@@ -75,7 +75,7 @@ int main(int argc, char *argv[]) {
         h = mode.h;
     }
     Uint32 fullscreen_flag;
-#ifdef TARGET_WEBOS
+#if IHSPLAY_TARGET_WEBOS
     fullscreen_flag = SDL_WINDOW_FULLSCREEN;
 #elif IHSPLAY_FEATURE_FORCE_FULLSCREEN
     fullscreen_flag = SDL_WINDOW_FULLSCREEN_DESKTOP;

@@ -1,4 +1,6 @@
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <lvgl.h>
@@ -6,6 +8,7 @@
 
 #include "app_ui.h"
 #include "launcher.h"
+#include "logging.h"
 #include "lvgl/fonts/bootstrap-icons/regular.h"
 #include "lvgl/keypad.h"
 #include "lvgl/mouse.h"
@@ -15,6 +18,19 @@
 static void app_input_populate_group(app_ui_t *ui);
 
 static void app_ui_focus_cb(lv_group_t *group);
+
+/* Look for a bundled font next to the executable first, then relative to the working directory. */
+static bool app_ui_find_font(const char *base_path, const char *name, char *out, size_t size) {
+    if (base_path != NULL && base_path[0] != '\0') {
+        size_t len = strlen(base_path);
+        snprintf(out, size, "%s%sfonts/%s", base_path, base_path[len - 1] == '/' ? "" : "/", name);
+        if (access(out, R_OK) == 0) {
+            return true;
+        }
+    }
+    snprintf(out, size, "fonts/%s", name);
+    return access(out, R_OK) == 0;
+}
 
 app_ui_t *app_ui_create(app_t *app, lv_disp_t *disp) {
     lv_draw_sdl_drv_param_t *param = disp->driver->user_data;
@@ -39,13 +55,23 @@ app_ui_t *app_ui_create(app_t *app, lv_disp_t *disp) {
     app_ui_fontset_set_default_size(ui, &ui->iconfont);
 
     /* Bundled Motiva Sans for a consistent Steam-like look on webOS; fall back to DejaVu then system sans-serif. */
-    if (access("fonts/MotivaSans-Regular.ttf", R_OK) == 0) {
-        const char *bold = access("fonts/MotivaSans-Bold.ttf", R_OK) == 0 ? "fonts/MotivaSans-Bold.ttf" : NULL;
-        app_ui_fontset_init_files(&ui->font, "fonts/MotivaSans-Regular.ttf", bold);
-    } else if (access("fonts/UIFont.ttf", R_OK) == 0) {
-        app_ui_fontset_init_file(&ui->font, "fonts/UIFont.ttf");
+    char *base_path = SDL_GetBasePath();
+    char regular_path[1024];
+    char bold_path[1024];
+    if (app_ui_find_font(base_path, "MotivaSans-Regular.ttf", regular_path, sizeof(regular_path))) {
+        const char *bold = app_ui_find_font(base_path, "MotivaSans-Bold.ttf", bold_path, sizeof(bold_path)) ?
+                           bold_path : NULL;
+        app_ui_fontset_init_files(&ui->font, regular_path, bold);
+        commons_log_info("UI", "Font loaded: %s%s", regular_path, bold != NULL ? " (regular + bold)" : " (regular only)");
+    } else if (app_ui_find_font(base_path, "UIFont.ttf", regular_path, sizeof(regular_path))) {
+        app_ui_fontset_init_file(&ui->font, regular_path);
+        commons_log_info("UI", "Font loaded: %s", regular_path);
     } else {
         app_ui_fontset_init_fc(&ui->font, "sans-serif");
+        commons_log_info("UI", "Font loaded: system sans-serif via fontconfig (bundled fonts not found)");
+    }
+    if (base_path != NULL) {
+        SDL_free(base_path);
     }
     app_ui_fontset_init_mem(&ui->iconfont, "bootstrap-icons", ttf_bootstrap_icons_data,
                             ttf_bootstrap_icons_size);

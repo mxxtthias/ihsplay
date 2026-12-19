@@ -15,7 +15,7 @@ index 06565eb..431f6a6 100644
      return s;
  }
 diff --git a/src/session/channels/ch_control.c b/src/session/channels/ch_control.c
-index 6803f20..3d4883b 100644
+index 6803f20..4252457 100644
 --- a/src/session/channels/ch_control.c
 +++ b/src/session/channels/ch_control.c
 @@ -147,7 +147,12 @@
@@ -32,7 +32,7 @@ index 6803f20..3d4883b 100644
      control->sendLock = IHS_MutexCreate();
  }
  
-@@ -170,8 +175,17 @@
+@@ -170,8 +175,30 @@
              const bool duplicate = control->rx.seen && IHS_SessionPacketsWindowContiguousId(window, &had) &&
                                     (int16_t) (uint16_t) (packetId - had) <= 0;
              if (!IHS_SessionPacketsWindowAdd(window, packet)) {
@@ -48,6 +48,19 @@ index 6803f20..3d4883b 100644
 +                if (!IHS_SessionPacketsWindowAdd(window, packet)) {
 +                    IHS_SessionLog(channel->session, IHS_LogLevelError, "Control", "Frames window overflow");
 +                    IHS_SessionDisconnect(channel->session);
++                }
++            }
++            /* A gap that never fills must not hold later control messages (Steam's HID requests
++             * among them) for as long as the 2048-packet window takes to fill: once it has lasted
++             * 2 s, skip what is stuck and carry on from the next complete frame. */
++            if (control->rx.gapSinceMs != 0) {
++                uint32_t gapMs = (uint32_t) (IHS_TimerNow() - control->rx.gapSinceMs);
++                if (gapMs >= 2000) {
++                    uint16_t skipped = IHS_SessionPacketsWindowSkipLost(window);
++                    if (skipped > 0) {
++                        IHS_SessionLog(channel->session, IHS_LogLevelWarn, "Control",
++                                       "Control gap held for %u ms, skipped %u packet(s)", gapMs, skipped);
++                    }
 +                }
              }
              // Steam takes an ACK as covering every earlier packet. ACKing each packet by its own

@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "app_settings.h"
+#include "config.h"
 
 #include "ss4s_modules.h"
 
@@ -25,7 +26,8 @@ bool app_settings_bitrate_valid(int kbps) {
     return kbps == -1 || kbps == -2 || (kbps >= 1000 && kbps <= 100000);
 }
 
-/* Two lines: "bitrate_kbps=<n>" and "keep_playing=<0|1>". What is missing or isn't valid keeps its default. */
+/* Lines: "bitrate_kbps=<n>", "keep_playing=<0|1>", "enable_input=<0|1>" and "relmouse=<0|1>".
+ * What is missing or isn't valid keeps its default. */
 static void streaming_load(app_settings_t *settings) {
     char path[1024] = "";
     FILE *file = app_data_fopen(STREAMING_CONF_FILE, "r", path, sizeof(path));
@@ -41,6 +43,10 @@ static void streaming_load(app_settings_t *settings) {
             }
         } else if (sscanf(line, "keep_playing=%d", &value) == 1) {
             settings->keep_playing_after_loss = value != 0;
+        } else if (sscanf(line, "enable_input=%d", &value) == 1) {
+            settings->enable_input = value != 0;
+        } else if (sscanf(line, "relmouse=%d", &value) == 1) {
+            settings->relmouse = value != 0;
         }
     }
     fclose(file);
@@ -54,7 +60,9 @@ void app_settings_save_streaming(const app_settings_t *settings) {
         commons_log_error("Settings", "Can't save %s in any of the places tried", STREAMING_CONF_FILE);
         return;
     }
-    fprintf(file, "bitrate_kbps=%d\nkeep_playing=%d\n", settings->bitrate_kbps, settings->keep_playing_after_loss ? 1 : 0);
+    fprintf(file, "bitrate_kbps=%d\nkeep_playing=%d\nenable_input=%d\nrelmouse=%d\n",
+            settings->bitrate_kbps, settings->keep_playing_after_loss ? 1 : 0,
+            settings->enable_input ? 1 : 0, settings->relmouse ? 1 : 0);
     fclose(file);
     commons_log_info("Settings", "Saved the streaming settings to %s", path);
 }
@@ -66,7 +74,12 @@ void app_settings_init(app_settings_t *settings, const os_info_t *os_info) {
         commons_log_error("SS4S", "Can't load modules list: %s", strerror(errno));
     }
     settings->enable_input = true;
+#if IHSPLAY_TARGET_WEBOS
+    /* Direct pointer is the Magic Remote default on webOS. */
+    settings->relmouse = false;
+#else
     settings->relmouse = true;
+#endif
     settings->bitrate_kbps = STREAM_BITRATE_KBPS;
     settings->keep_playing_after_loss = STREAM_KEEP_PLAYING_AFTER_LOSS != 0;
     streaming_load(settings);

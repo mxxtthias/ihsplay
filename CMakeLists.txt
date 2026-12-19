@@ -55,6 +55,11 @@ get_filename_component(CMAKE_C_COMPILER_NAME "${CMAKE_C_COMPILER}" NAME)
 if (CMAKE_C_COMPILER_NAME MATCHES "^arm-webos-linux-gnueabi-")
     set(TARGET_WEBOS TRUE)
 endif ()
+if (TARGET_WEBOS)
+    set(IHSPLAY_TARGET_WEBOS ON)
+else ()
+    set(IHSPLAY_TARGET_WEBOS OFF)
+endif ()
 
 # Use `pkg-config` to link needed libraries.
 find_package(PkgConfig REQUIRED)

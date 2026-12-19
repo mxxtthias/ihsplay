@@ -31,6 +31,8 @@ struct stream_manager_t {
     stream_media_stats_t media_stats_prev;
     /* SDL_GetTicks() of the previous stats line: a user mark logs in between, so intervals vary */
     uint32_t stats_prev_ticks;
+    /* Latest STATS values for the UI, kept when the stream ends so a disconnect dialog can show them */
+    stream_manager_stats_t last_stats;
     int back_counter;
     bool overlay_opened;
     uint32_t overlay_opened_ticks;

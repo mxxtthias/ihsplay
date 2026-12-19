@@ -29,5 +29,5 @@ void app_settings_deinit(app_settings_t *settings);
 /** Is this bitrate something the stream can be asked for? */
 bool app_settings_bitrate_valid(int kbps);
 
-/** Write the streaming settings (bitrate, keep playing) where they are read from at the next start. */
+/** Write the streaming settings (input, pointer, bitrate, keep playing) where they are read from at the next start. */
 void app_settings_save_streaming(const app_settings_t *settings);

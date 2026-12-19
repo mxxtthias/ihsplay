@@ -398,14 +398,16 @@ static IHS_StreamVideoSubmitResult video_submit(IHS_Session *session, IHS_Buffer
             }
         }
     }
-    if (media_session->pending_width > 0 &&
+    /* Reloading the decoder pipeline resets it, so it has to happen on a keyframe: applying a settled
+     * size change on the P-frames that follow left the screen black until the next keyframe. */
+    if (is_keyframe && media_session->pending_width > 0 &&
         (Uint32) (SDL_GetTicks() - media_session->pending_since) >= VIDEO_SIZE_SETTLE_MS) {
         int width = media_session->pending_width, height = media_session->pending_height;
         media_session->pending_width = 0;
         media_session->pending_height = 0;
         media_session->video_info.width = width;
         media_session->video_info.height = height;
-        commons_log_info("Media", "Applying size %d*%d after it held for %u ms", width, height,
+        commons_log_info("Media", "Applying size %d*%d on a keyframe after it held for %u ms", width, height,
                          (unsigned) VIDEO_SIZE_SETTLE_MS);
         SS4S_PlayerVideoSizeChanged(media_session->player, width, height);
     }

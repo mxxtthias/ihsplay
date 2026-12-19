@@ -37,12 +37,6 @@ bool applog_is_debug(void);
 int applog_recent_issues(char *out, size_t size, int max_age_s);
 
 /**
- * Copy the last periodic STATS line (fps, bitrate, lost packets, RTT...) into out.
- * @return 1 if there was one, 0 if not
- */
-int applog_last_stats(char *out, size_t size);
-
-/**
  * Copy the last lines of the log (the same lines the log file gets, cut to a screen width) into out, oldest first.
  * @return the number of bytes written, without the terminator
  */
