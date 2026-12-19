@@ -81,6 +81,8 @@ static void update_labels(basic_fragment *fragment) {
 
 static void set_status(basic_fragment *fragment, const char *text) {
     lv_label_set_text(fragment->status, text);
+    /* Long results (speed test) can be taller than the pane: bring the whole box into view. */
+    lv_obj_scroll_to_view(lv_obj_get_parent(fragment->status), LV_ANIM_ON);
 }
 
 static void change_bitrate(basic_fragment *fragment, int step) {
@@ -197,6 +199,13 @@ static void list_key(lv_event_t *e) {
         case LV_KEY_DOWN:
             if (index < ROW_COUNT - 1 && group != NULL) {
                 lv_group_focus_next(group);
+            } else {
+                // Last row: DOWN scrolls the pane so the note below it can be read in full.
+                lv_obj_t *list = lv_event_get_current_target(e);
+                lv_coord_t remaining = lv_obj_get_scroll_bottom(list);
+                if (remaining > 0) {
+                    lv_obj_scroll_by(list, 0, -remaining, LV_ANIM_ON);
+                }
             }
             break;
         case LV_KEY_LEFT:
@@ -217,7 +226,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_size(list, LV_PCT(100), LV_PCT(100));
     lv_obj_set_layout(list, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_ver(list, LV_DPX(20), 0);
+    lv_obj_set_style_pad_ver(list, LV_DPX(16), 0);
     lv_obj_set_style_pad_hor(list, LV_DPX(24), 0);
     lv_obj_set_style_pad_row(list, LV_DPX(12), 0);
     lv_obj_add_event_cb(list, list_key, LV_EVENT_KEY, fragment);
@@ -243,7 +252,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_border_color(status_box, lv_color_white(), 0);
     lv_obj_set_style_border_opa(status_box, LV_OPA_10, 0);
     lv_obj_set_style_radius(status_box, LV_DPX(APP_RADIUS_TILE), 0);
-    lv_obj_set_style_pad_all(status_box, LV_DPX(14), 0);
+    lv_obj_set_style_pad_all(status_box, LV_DPX(10), 0);
 
     fragment->status = lv_label_create(status_box);
     lv_obj_set_width(fragment->status, LV_PCT(100));

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Builds the desktop (Linux) version of IHSplay and takes screenshots of the UI under a virtual display.
+# It lets you check layouts (centering, clipping, focus colors, navigation) without the TV or a GitHub Actions run.
+#
+#   tools/dev/ui-preview.sh            # build + screenshots into ./ui-preview/
+#   BUILD_DIR=/tmp/b OUT_DIR=/tmp/o tools/dev/ui-preview.sh
+#
+# Needs (Ubuntu/WSL): cmake ninja-build libsdl2-dev libfreetype-dev libfontconfig-dev libprotobuf-c-dev libopus-dev
+#   libmbedtls-dev uuid-dev libasound2-dev libpulse-dev xvfb xdotool imagemagick protobuf-c-compiler
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+BUILD_DIR="${BUILD_DIR:-$ROOT/build-preview}"
+OUT_DIR="${OUT_DIR:-$ROOT/ui-preview}"
+WIDTH="${WIDTH:-1920}"
+HEIGHT="${HEIGHT:-1080}"
+
+if [ "${1:-}" != "--session" ]; then
+# Same ihslib patch the webOS build applies (skipped when it is already applied)
+PATCH="$ROOT/tools/patches/ihslib-disconnect-once.patch"
+if [ -f "$PATCH" ] && git -C "$ROOT/core" apply --check "$PATCH" 2>/dev/null; then
+    git -C "$ROOT/core" apply --whitespace=nowarn "$PATCH"
+fi
+
+if [ ! -f "$BUILD_DIR/build.ninja" ]; then
+    cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Debug
+fi
+ninja -C "$BUILD_DIR" ihsplay
+
+mkdir -p "$BUILD_DIR/app/fonts" "$OUT_DIR"
+cp "$ROOT"/deploy/webos/fonts/*.ttf "$BUILD_DIR/app/fonts/"
+fi
+
+run_session() {
+    export SDL_AUDIODRIVER=dummy
+    cd "$BUILD_DIR/app"
+    ./ihsplay >"$OUT_DIR/app.log" 2>&1 &
+    local app=$!
+    sleep 4
+    shot() { import -window root "$OUT_DIR/$1.png"; }
+    key() { xdotool key "$1"; sleep 0.7; }
+
+    shot 01-home
+    key Return; sleep 1                     # open Settings (focus starts on the category list)
+    shot 02-settings-streaming
+    key Right; key Down; key Down; key Down # last Streaming row, then DOWN scrolls to the note
+    sleep 1; shot 03-settings-streaming-note
+    key Left; key Down; shot 04-settings-input
+    key Down; shot 05-settings-decoder
+    key Down; shot 06-settings-about
+    key Up; key Up; key Up; key Up          # up to the X button
+    shot 07-settings-close-focused
+    kill "$app" 2>/dev/null || true
+}
+
+if [ "${1:-}" = "--session" ]; then
+    run_session
+    exit 0
+fi
+
+export BUILD_DIR OUT_DIR
+xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" "${BASH_SOURCE[0]}" --session
+echo "Screenshots written to $OUT_DIR"
