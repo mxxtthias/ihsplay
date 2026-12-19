@@ -17,6 +17,7 @@
 #include "config.h"
 #include "ui/connection/connection_fragment.h"
 #include "lvgl/theme.h"
+#include "lvgl/ext/msgbox_ext.h"
 
 /* What the "Disconnected" dialog needs to start a new session with the same host once the fragment is gone. */
 typedef struct reconnect_data_t {
@@ -309,6 +310,7 @@ static void session_disconnected_main(const IHS_SessionInfo *info, bool requeste
         // A session without a key (debug builds only) has nothing to reconnect to
         bool can_reconnect = fragment->args.session.sessionKeyLen > 0;
         lv_obj_t *mbox = lv_msgbox_create(NULL, NULL, text, can_reconnect ? btn_txts_reconnect : btn_txts_ok, false);
+        msgbox_fix_sizes(mbox, can_reconnect ? btn_txts_reconnect : btn_txts_ok);
         reconnect_data_t *reconnect = NULL;
         if (can_reconnect) {
             // The session fragment is popped right below, so the dialog keeps its own copy of the host.
@@ -437,6 +439,7 @@ static void start_retry_cb(lv_timer_t *timer) {
     commons_log_error("Session", "Stream manager never became idle, giving up");
     static const char *btn_txts[] = {"OK", ""};
     lv_obj_t *mbox = lv_msgbox_create(NULL, NULL, "Could not start the stream. Try again.", btn_txts, false);
+    msgbox_fix_sizes(mbox, btn_txts);
     lv_obj_add_event_cb(mbox, disconnected_dialog_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_center(mbox);
     app_ui_pop_top_fragment(fragment->app->ui);

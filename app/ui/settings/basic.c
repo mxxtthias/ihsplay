@@ -12,8 +12,8 @@
 #include "util/speedtest.h"
 
 /*
- * Streaming settings. Each row is a button: OK changes the value (LEFT/RIGHT too, for the two settings) and UP/DOWN
- * moves between rows. The values are saved on every change and apply from the next stream (the session is configured
+ * Streaming settings. Each row is a button: OK changes the value, UP/DOWN moves between rows and LEFT returns to the
+ * category list. The values are saved on every change and apply from the next stream (the session is configured
  * when it starts). "Test connection speed" measures the TV's download speed and picks the bitrate from it.
  */
 
@@ -200,19 +200,10 @@ static void list_key(lv_event_t *e) {
             }
             break;
         case LV_KEY_LEFT:
+            // Values change only with OK; LEFT goes back to the category list so the other menus are reachable.
+            lv_obj_focus_dir(target, LV_DIR_LEFT);
+            break;
         case LV_KEY_RIGHT:
-            if (index == ROW_BITRATE) {
-                change_bitrate(fragment, key == LV_KEY_RIGHT ? 1 : -1);
-            } else if (index == ROW_KEEP_PLAYING) {
-                change_keep_playing(fragment);
-            } else {
-                if (key == LV_KEY_LEFT) {
-                    lv_obj_focus_dir(target, LV_DIR_LEFT);
-                }
-                break;
-            }
-            app_settings_save_streaming(fragment->app->settings);
-            update_labels(fragment);
             break;
         default:
             break;

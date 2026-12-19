@@ -7,6 +7,7 @@
 #include "app.h"
 #include "ui/app_ui.h"
 #include "lvgl/theme.h"
+#include "lvgl/ext/msgbox_ext.h"
 #include "backend/stream_manager.h"
 #include "session.h"
 
@@ -172,28 +173,35 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     /* Buttons sit at the edge of this shrink-wrapped row: let their focus glow spill out. */
     lv_obj_add_flag(actions, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
+    /* Both buttons size themselves from their content with the same left/right padding (and a minimum width),
+     * so the icon + text pair is always centered, whatever the text width. */
     lv_obj_t *resume = lv_btn_create(actions);
-    lv_obj_set_size(resume, LV_DPX(170), LV_DPX(52));
+    lv_obj_set_size(resume, LV_SIZE_CONTENT, LV_DPX(52));
+    lv_obj_set_style_min_width(resume, LV_DPX(170), 0);
     lv_obj_set_style_radius(resume, LV_DPX(APP_RADIUS_BTN), 0);
-    lv_obj_set_style_pad_hor(resume, LV_DPX(16), 0);
-    lv_obj_set_style_pad_ver(resume, LV_DPX(8), 0);
-    lv_obj_set_style_pad_gap(resume, LV_DPX(10), 0);
+    lv_obj_set_style_pad_hor(resume, LV_DPX(26), 0);
+    lv_obj_set_style_pad_ver(resume, 0, 0);
+    lv_obj_set_style_pad_column(resume, LV_DPX(10), 0);
     lv_obj_set_flex_flow(resume, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(resume, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(resume, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(resume, resume_clicked_cb, LV_EVENT_CLICKED, self);
     lv_obj_add_event_cb(resume, action_key_cb, LV_EVENT_KEY, self);
     lv_obj_t *resume_icon = lv_label_create(resume);
-    lv_obj_add_style(resume_icon, &fragment->app->ui->styles.action_btn_label, 0);
-    lv_obj_set_style_text_color(resume_icon, lv_color_hex(APP_COLOR_PLAY_HOVER), 0);
-    lv_obj_set_style_text_color(resume_icon, lv_color_white(), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_text_font(resume_icon, fragment->app->ui->iconfont.heading3, 0);
+    lv_obj_set_style_text_color(resume_icon, lv_color_white(), 0);
+    lv_obj_set_style_translate_y(resume_icon, -LV_DPX(1), 0);
     lv_label_set_text_static(resume_icon, BS_SYMBOL_PLAY_CIRCLE_FILL);
     lv_obj_t *resume_label = lv_label_create(resume);
+    lv_obj_set_style_text_font(resume_label, fragment->app->ui->font.heading3, 0);
+    lv_obj_set_style_text_color(resume_label, lv_color_white(), 0);
+    lv_obj_set_style_translate_y(resume_label, -LV_DPX(2), 0); /* font metrics sit the text a little low */
     lv_label_set_text_static(resume_label, "Resume");
     fragment->resume_btn = resume;
 
     lv_obj_t *quit = lv_btn_create(actions);
-    lv_obj_set_size(quit, LV_DPX(190), LV_DPX(52));
+    lv_obj_set_size(quit, LV_SIZE_CONTENT, LV_DPX(52));
+    lv_obj_set_style_min_width(quit, LV_DPX(190), 0);
     lv_obj_set_style_radius(quit, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_bg_color(quit, lv_color_hex(APP_COLOR_DANGER), 0);
     lv_obj_set_style_bg_opa(quit, LV_OPA_COVER, 0);
@@ -201,20 +209,23 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_bg_color(quit, lv_color_hex(APP_COLOR_DANGER_FOCUS), LV_STATE_FOCUS_KEY);
     lv_obj_set_style_bg_opa(quit, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
     lv_obj_set_style_shadow_color(quit, lv_color_hex(APP_COLOR_DANGER_FOCUS), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_pad_hor(quit, LV_DPX(16), 0);
-    lv_obj_set_style_pad_ver(quit, LV_DPX(8), 0);
-    lv_obj_set_style_pad_gap(quit, LV_DPX(10), 0);
+    lv_obj_set_style_pad_hor(quit, LV_DPX(26), 0);
+    lv_obj_set_style_pad_ver(quit, 0, 0);
+    lv_obj_set_style_pad_column(quit, LV_DPX(10), 0);
     lv_obj_set_flex_flow(quit, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(quit, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(quit, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(quit, quit_clicked_cb, LV_EVENT_CLICKED, self);
     lv_obj_add_event_cb(quit, action_key_cb, LV_EVENT_KEY, self);
     lv_obj_t *quit_icon = lv_label_create(quit);
-    lv_obj_add_style(quit_icon, &fragment->app->ui->styles.action_btn_label, 0);
+    lv_obj_set_style_text_font(quit_icon, fragment->app->ui->iconfont.heading3, 0);
     lv_obj_set_style_text_color(quit_icon, lv_color_white(), 0);
+    lv_obj_set_style_translate_y(quit_icon, -LV_DPX(1), 0);
     lv_label_set_text_static(quit_icon, BS_SYMBOL_POWER);
     lv_obj_t *quit_label = lv_label_create(quit);
+    lv_obj_set_style_text_font(quit_label, fragment->app->ui->font.heading3, 0);
     lv_obj_set_style_text_color(quit_label, lv_color_white(), 0);
+    lv_obj_set_style_translate_y(quit_label, -LV_DPX(2), 0);
     lv_label_set_text_static(quit_label, "Disconnect");
     fragment->quit_btn = quit;
 
@@ -267,10 +278,12 @@ static void quit_clicked_cb(lv_event_t *e) {
     streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
     lv_fragment_t *session_fragment = lv_fragment_get_parent(&fragment->base);
     const char *host = session_fragment != NULL ? session_fragment_get_host_name(session_fragment) : NULL;
-    char text[256];
-    snprintf(text, sizeof(text), "Disconnect from %s?\n\nThe stream will end.", host != NULL ? host : "this host");
+    /* Real title + body text (like the Steam "Exit game?" box) instead of one label with blank lines. */
+    char title[192];
+    snprintf(title, sizeof(title), "Disconnect from %s?", host != NULL ? host : "this host");
     static const char *btn_txts[] = {"Disconnect", "Cancel", ""};
-    lv_obj_t *mbox = lv_msgbox_create(NULL, NULL, text, btn_txts, false);
+    lv_obj_t *mbox = lv_msgbox_create(NULL, title, "The stream will end.", btn_txts, false);
+    msgbox_fix_sizes(mbox, btn_txts);
     lv_obj_add_event_cb(mbox, disconnect_confirm_cb, LV_EVENT_VALUE_CHANGED, fragment->app);
     lv_obj_center(mbox);
 }

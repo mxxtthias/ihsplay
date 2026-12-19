@@ -37,6 +37,8 @@ typedef struct settings_fragment {
     lv_obj_t *nav;
     lv_obj_t *detail;
     lv_obj_t *nav_items[SETTINGS_PANE_COUNT];
+    lv_obj_t *nav_icons[SETTINGS_PANE_COUNT];
+    lv_obj_t *btn_close;
     lv_fragment_t *pane;
     int active_pane;
     bool ready;
@@ -57,6 +59,10 @@ static void obj_deleted(lv_fragment_t *self, lv_obj_t *obj);
 static bool event_cb(lv_fragment_t *self, int code, void *data);
 
 static void nav_item_cb(lv_event_t *e);
+
+static void close_key_cb(lv_event_t *e);
+
+static void update_nav_icons(settings_fragment *fragment);
 
 static void show_pane(settings_fragment *fragment, int index);
 
@@ -111,6 +117,8 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_label_set_text_static(btn_close_icon, BS_SYMBOL_X_LG);
     lv_obj_center(btn_close_icon);
     lv_obj_add_event_cb(btn_close, close_clicked_cb, LV_EVENT_CLICKED, fragment);
+    lv_obj_add_event_cb(btn_close, close_key_cb, LV_EVENT_KEY, fragment);
+    fragment->btn_close = btn_close;
 
     lv_obj_t *content = lv_win_get_content(win);
     lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE);
@@ -168,6 +176,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
         lv_obj_set_style_text_font(icon, fragment->app->ui->iconfont.heading3, 0);
         lv_obj_set_style_text_color(icon, lv_color_hex(APP_COLOR_ACCENT), 0);
         lv_label_set_text_static(icon, settings_panes[i].icon);
+        fragment->nav_icons[i] = icon;
 
         lv_obj_t *label = lv_label_create(btn);
         lv_obj_set_style_text_font(label, fragment->app->ui->font.heading3, 0);
@@ -176,6 +185,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
 
         fragment->nav_items[i] = btn;
         lv_obj_add_event_cb(btn, nav_item_cb, LV_EVENT_FOCUSED, fragment);
+        lv_obj_add_event_cb(btn, nav_item_cb, LV_EVENT_DEFOCUSED, fragment);
         lv_obj_add_event_cb(btn, nav_item_cb, LV_EVENT_CLICKED, fragment);
         lv_obj_add_event_cb(btn, nav_item_cb, LV_EVENT_KEY, fragment);
     }
@@ -200,7 +210,9 @@ static void obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
     fragment->pane = NULL;
     for (int i = 0; i < SETTINGS_PANE_COUNT; i++) {
         fragment->nav_items[i] = NULL;
+        fragment->nav_icons[i] = NULL;
     }
+    fragment->btn_close = NULL;
     fragment->nav = NULL;
     fragment->detail = NULL;
 }
@@ -274,6 +286,7 @@ static void show_pane(settings_fragment *fragment, int index) {
             lv_obj_clear_state(fragment->nav_items[i], LV_STATE_CHECKED);
         }
     }
+    update_nav_icons(fragment);
     lv_fragment_t *pane = lv_fragment_create(settings_panes[index].cls, fragment->app);
     fragment->pane = pane;
     lv_fragment_manager_replace(fragment->base.child_manager, pane, &fragment->detail);
@@ -296,6 +309,21 @@ static void focus_pane_first(settings_fragment *fragment) {
     }
 }
 
+/* Category icons are light blue normally but turn white while their row is the active/selected one, so they
+ * stay readable on the blue highlight. */
+static void update_nav_icons(settings_fragment *fragment) {
+    for (int i = 0; i < SETTINGS_PANE_COUNT; i++) {
+        lv_obj_t *item = fragment->nav_items[i];
+        lv_obj_t *icon = fragment->nav_icons[i];
+        if (item == NULL || icon == NULL) {
+            continue;
+        }
+        bool highlighted = lv_obj_has_state(item, LV_STATE_CHECKED) || lv_obj_has_state(item, LV_STATE_FOCUSED) ||
+                           lv_obj_has_state(item, LV_STATE_PRESSED);
+        lv_obj_set_style_text_color(icon, highlighted ? lv_color_white() : lv_color_hex(APP_COLOR_ACCENT), 0);
+    }
+}
+
 static void nav_item_cb(lv_event_t *e) {
     settings_fragment *fragment = lv_event_get_user_data(e);
     lv_obj_t *target = lv_event_get_target(e);
@@ -306,6 +334,9 @@ static void nav_item_cb(lv_event_t *e) {
     lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_FOCUSED) {
         show_pane(fragment, index);
+        update_nav_icons(fragment);
+    } else if (code == LV_EVENT_DEFOCUSED) {
+        update_nav_icons(fragment);
     } else if (code == LV_EVENT_CLICKED) {
         show_pane(fragment, index);
         focus_pane_first(fragment);
@@ -313,10 +344,17 @@ static void nav_item_cb(lv_event_t *e) {
         uint32_t key = lv_event_get_key(e);
         switch (key) {
             case LV_KEY_UP:
-                lv_group_focus_obj(fragment->nav_items[(index + SETTINGS_PANE_COUNT - 1) % SETTINGS_PANE_COUNT]);
+                /* No wrap-around: UP from the first category reaches the X button at the top. */
+                if (index > 0) {
+                    lv_group_focus_obj(fragment->nav_items[index - 1]);
+                } else if (fragment->btn_close != NULL) {
+                    lv_group_focus_obj(fragment->btn_close);
+                }
                 break;
             case LV_KEY_DOWN:
-                lv_group_focus_obj(fragment->nav_items[(index + 1) % SETTINGS_PANE_COUNT]);
+                if (index < SETTINGS_PANE_COUNT - 1) {
+                    lv_group_focus_obj(fragment->nav_items[index + 1]);
+                }
                 break;
             case LV_KEY_RIGHT:
                 focus_pane_first(fragment);
@@ -324,6 +362,18 @@ static void nav_item_cb(lv_event_t *e) {
             default:
                 break;
         }
+    }
+}
+
+/* X button: DOWN goes back to the category list; OK/click closes (handled by the CLICKED callback). */
+static void close_key_cb(lv_event_t *e) {
+    settings_fragment *fragment = lv_event_get_user_data(e);
+    if (lv_event_get_key(e) != LV_KEY_DOWN) {
+        return;
+    }
+    int target = fragment->active_pane >= 0 ? fragment->active_pane : 0;
+    if (fragment->nav_items[target] != NULL) {
+        lv_group_focus_obj(fragment->nav_items[target]);
     }
 }
 

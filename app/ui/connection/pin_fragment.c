@@ -32,7 +32,7 @@ static void pin_ctor(lv_fragment_t *self, void *arg) {
 static lv_obj_t *pin_create_obj(lv_fragment_t *self, lv_obj_t *container) {
     pin_fragment_t *fragment = (pin_fragment_t *) self;
 
-    /* Full-size holder: no padding, so the card below is centered on the real middle of the content area. */
+    /* Holder fills the content area; a single column inside it is centered on both axes. */
     lv_obj_t *obj = lv_obj_create(container);
     lv_obj_remove_style_all(obj);
     lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
@@ -41,49 +41,40 @@ static lv_obj_t *pin_create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(obj, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
-    /* Flat Steam-style card holding the PIN and its hint as one centered block. */
-    lv_obj_t *card = lv_obj_create(obj);
-    lv_obj_remove_style_all(card);
-    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(card, LV_PCT(70), LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(card, lv_color_hex(APP_COLOR_SURFACE), 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_90, 0);
-    lv_obj_set_style_radius(card, LV_DPX(APP_RADIUS_CARD), 0);
-    lv_obj_set_style_border_width(card, LV_DPX(1), 0);
-    lv_obj_set_style_border_color(card, lv_color_white(), 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_10, 0);
-    lv_obj_set_style_pad_hor(card, LV_DPX(32), 0);
-    lv_obj_set_style_pad_ver(card, LV_DPX(36), 0);
-    lv_obj_set_style_pad_row(card, LV_DPX(18), 0);
-    lv_obj_set_layout(card, LV_LAYOUT_FLEX);
-    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    /* Nudge the card up by half the title bar so it looks centered on the whole screen, not just below the bar. */
-    lv_obj_set_style_translate_y(card, -LV_DPX(24), 0);
+    lv_obj_t *column = lv_obj_create(obj);
+    lv_obj_remove_style_all(column);
+    lv_obj_clear_flag(column, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(column, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_layout(column, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(column, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(column, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(column, LV_DPX(28), 0);
+    /* The title bar eats the top of the screen: lift the block by half of it to look centered on the whole TV. */
+    lv_obj_set_style_translate_y(column, -LV_DPX(26), 0);
 
-    lv_obj_t *caption = lv_label_create(card);
-    lv_obj_set_width(caption, LV_PCT(100));
-    lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(caption, fragment->app->ui->font.small, 0);
-    lv_obj_set_style_text_color(caption, lv_color_hex(APP_COLOR_ACCENT), 0);
-    lv_obj_set_style_text_letter_space(caption, LV_DPX(2), 0);
-    lv_label_set_text(caption, "PAIRING PIN");
+    /* One label per digit in a row with a fixed gap. Using letter spacing instead leaves a trailing gap after the
+     * last digit and the whole PIN drifts off-center. */
+    lv_obj_t *digits = lv_obj_create(column);
+    lv_obj_remove_style_all(digits);
+    lv_obj_clear_flag(digits, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(digits, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_layout(digits, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(digits, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(digits, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(digits, LV_DPX(22), 0);
+    for (size_t i = 0; fragment->pin[i] != '\0' && i < sizeof(fragment->pin); i++) {
+        char text[2] = {fragment->pin[i], '\0'};
+        lv_obj_t *digit = lv_label_create(digits);
+        lv_obj_set_style_text_font(digit, fragment->app->ui->font.huge, 0);
+        lv_obj_set_style_text_color(digit, lv_color_white(), 0);
+        lv_label_set_text(digit, text);
+    }
 
-    lv_obj_t *pin_label = lv_label_create(card);
-    lv_obj_set_width(pin_label, LV_PCT(100));
-    lv_obj_set_style_text_font(pin_label, fragment->app->ui->font.huge, 0);
-    lv_obj_set_style_text_color(pin_label, lv_color_white(), 0);
-    lv_obj_set_style_text_letter_space(pin_label, LV_DPX(10), 0);
-    lv_obj_set_style_text_align(pin_label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_pad_left(pin_label, LV_DPX(10), 0); /* balances the trailing letter space */
-    lv_label_set_text(pin_label, fragment->pin);
-
-    lv_obj_t *hint1 = lv_label_create(card);
-    lv_obj_set_width(hint1, LV_PCT(100));
-    lv_label_set_long_mode(hint1, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_align(hint1, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(hint1, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
-    lv_label_set_text(hint1, "Input PIN above on the computer to pair with this device");
+    lv_obj_t *hint = lv_label_create(column);
+    lv_obj_set_style_text_font(hint, fragment->app->ui->font.body, 0);
+    lv_obj_set_style_text_color(hint, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
+    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(hint, "Input PIN above on the computer to pair with this device");
     return obj;
 }
 

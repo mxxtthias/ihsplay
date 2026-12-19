@@ -101,8 +101,10 @@ static void input_list_key(lv_event_t *e) {
             }
             break;
         case LV_KEY_LEFT:
+            // Toggles change only with OK; LEFT returns to the category list.
+            lv_obj_focus_dir(target, LV_DIR_LEFT);
+            break;
         case LV_KEY_RIGHT:
-            input_toggle(fragment, index);
             break;
         default:
             break;

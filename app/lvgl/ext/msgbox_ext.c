@@ -19,12 +19,22 @@ void msgbox_inject_nav(app_ui_t *ui, lv_obj_t *obj) {
 }
 
 void msgbox_fix_sizes(lv_obj_t *obj, const char *btn_texts[]) {
+    /* Steam-style dialog buttons: one row that fills the dialog, equal buttons, a clear gap and a fixed
+     * comfortable height (LVGL's own size is just one text line high and hugs the right edge). */
     lv_obj_t *btns = lv_msgbox_get_btns(obj);
-    if (btns != NULL) {
-        int i;
-        for (i = 0; btn_texts[i][0] != '\0'; i++);
-        lv_obj_set_width(btns, i * LV_DPX(70) + (i - 1) * LV_DPX(10));
+    if (btns == NULL) {
+        return;
     }
+    int count = 0;
+    while (btn_texts != NULL && btn_texts[count][0] != '\0') {
+        count++;
+    }
+    lv_obj_set_style_max_width(btns, LV_PCT(100), 0);
+    lv_obj_set_width(btns, count >= 2 ? LV_PCT(100) : LV_DPX(240));
+    lv_obj_set_height(btns, LV_DPX(50));
+    lv_obj_set_style_pad_all(btns, 0, 0);
+    lv_obj_set_style_pad_column(btns, LV_DPX(16), 0);
+    lv_obj_set_style_pad_row(btns, LV_DPX(16), 0);
 }
 
 static void msgbox_key(lv_event_t *event) {

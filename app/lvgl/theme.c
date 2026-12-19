@@ -149,10 +149,12 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_min_width(&styles->modal_bg, LV_DPX(480));
     lv_style_set_max_width(&styles->modal_bg, LV_DPX(640));
 
+    /* Generous, even padding (about 28 dp) with the title and text flush to the same left edge. */
     lv_style_init(&styles->msgbox);
-    lv_style_set_pad_top(&styles->msgbox, LV_DPX(16));
-    lv_style_set_pad_bottom(&styles->msgbox, LV_DPX(8));
-    lv_style_set_pad_hor(&styles->msgbox, LV_DPX(8));
+    lv_style_set_pad_top(&styles->msgbox, LV_DPX(26));
+    lv_style_set_pad_bottom(&styles->msgbox, LV_DPX(28));
+    lv_style_set_pad_hor(&styles->msgbox, LV_DPX(32));
+    lv_style_set_pad_row(&styles->msgbox, 0);
     lv_style_set_flex_main_place(&styles->msgbox, LV_FLEX_ALIGN_END);
 
     lv_style_init(&styles->msgbox_backdrop);
@@ -162,21 +164,21 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_init(&styles->msgbox_title);
     lv_style_set_text_font(&styles->msgbox_title, ui->font.heading2);
     lv_style_set_text_color(&styles->msgbox_title, lv_color_white());
-    lv_style_set_pad_hor(&styles->msgbox_title, LV_DPX(16));
+    lv_style_set_pad_hor(&styles->msgbox_title, 0);
 
     lv_style_init(&styles->msgbox_text);
     lv_style_set_text_font(&styles->msgbox_text, ui->font.body);
-    lv_style_set_text_color(&styles->msgbox_text, text_color);
+    lv_style_set_text_color(&styles->msgbox_text, lv_color_hex(0xd5dde8));
     lv_style_set_pad_top(&styles->msgbox_text, LV_DPX(8));
-    lv_style_set_pad_hor(&styles->msgbox_text, LV_DPX(16));
-    lv_style_set_pad_bottom(&styles->msgbox_text, LV_DPX(16));
+    lv_style_set_pad_hor(&styles->msgbox_text, 0);
+    lv_style_set_pad_bottom(&styles->msgbox_text, LV_DPX(26));
 
     lv_style_init(&styles->msgbox_btns);
 
     /* Dialog buttons: grey "Cancel" look, solid blue when focused (like the Steam confirm dialog). */
     lv_style_init(&styles->msgbox_btns_item);
     lv_style_set_radius(&styles->msgbox_btns_item, LV_DPX(APP_RADIUS_BTN));
-    lv_style_set_text_font(&styles->msgbox_btns_item, ui->font.small);
+    lv_style_set_text_font(&styles->msgbox_btns_item, ui->font.body);
     lv_style_set_text_color(&styles->msgbox_btns_item, text_color);
     lv_style_set_bg_color(&styles->msgbox_btns_item, lv_color_hex(APP_COLOR_BUTTON));
     lv_style_set_bg_opa(&styles->msgbox_btns_item, LV_OPA_COVER);
