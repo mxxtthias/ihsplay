@@ -33,10 +33,11 @@ jobs:
           sudo apt-get -y -qq update
           sudo apt-get -y -qq install cmake ninja-build libsdl2-dev libfreetype-dev libfontconfig-dev \
             libprotobuf-c-dev libopus-dev libmbedtls-dev uuid-dev libasound2-dev libpulse-dev \
-            protobuf-c-compiler xvfb xdotool imagemagick
+            protobuf-c-compiler libssl-dev xvfb xdotool imagemagick
 
       - name: Build desktop version and take screenshots
-        run: tools/dev/ui-preview.sh
+        # Run through bash: files uploaded from the GitHub web UI lose the executable bit
+        run: bash tools/dev/ui-preview.sh
 
       - uses: actions/upload-artifact@v4
         if: always()
