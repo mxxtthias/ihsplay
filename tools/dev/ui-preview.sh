@@ -16,6 +16,11 @@ OUT_DIR="${OUT_DIR:-$ROOT/ui-preview}"
 # The variable is inherited by the nested ExternalProject builds, so no submodule has to change.
 export CMAKE_POLICY_VERSION_MINIMUM="${CMAKE_POLICY_VERSION_MINIMUM:-3.5}"
 
+# Draw with SDL's software renderer and without GLX in the virtual display. Mesa's software OpenGL differs between
+# machines (CI screenshots came out with streaks and broken corners); the software renderer is deterministic.
+export SDL_RENDER_DRIVER=software
+export LIBGL_ALWAYS_SOFTWARE=1
+
 WIDTH="${WIDTH:-1920}"
 HEIGHT="${HEIGHT:-1080}"
 
@@ -64,5 +69,5 @@ fi
 
 export BUILD_DIR OUT_DIR
 # Through bash explicitly: the executable bit is lost when files are uploaded from the GitHub web UI
-xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" bash "${BASH_SOURCE[0]}" --session
+xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24 -extension GLX" bash "${BASH_SOURCE[0]}" --session
 echo "Screenshots written to $OUT_DIR"
