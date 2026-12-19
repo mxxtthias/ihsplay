@@ -112,8 +112,7 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_remove_style_all(content);
     lv_obj_add_style(content, session_fragment_get_overlay_style(session_fragment), 0);
     lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_pad_hor(content, LV_DPX(30), 0);
-    lv_obj_set_style_pad_gap(content, LV_DPX(20), 0);
+    lv_obj_set_style_pad_gap(content, LV_DPX(32), 0);
     lv_obj_set_layout(content, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(content, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -128,37 +127,22 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_layout(info, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(info, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(info, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(info, LV_DPX(6), 0);
+    lv_obj_set_style_pad_row(info, LV_DPX(4), 0);
 
-    lv_obj_t *title_row = lv_obj_create(info);
-    lv_obj_remove_style_all(title_row);
-    lv_obj_set_size(title_row, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_clear_flag(title_row, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_layout(title_row, LV_LAYOUT_FLEX);
-    lv_obj_set_flex_flow(title_row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(title_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_gap(title_row, LV_DPX(14), 0);
-
-    lv_obj_t *title = lv_label_create(title_row);
-    lv_obj_set_style_text_font(title, fragment->app->ui->font.heading3, 0);
-    lv_obj_set_style_text_color(title, lv_color_hex(APP_COLOR_ACCENT), 0);
+    lv_obj_t *title = lv_label_create(info);
+    lv_obj_set_width(title, LV_PCT(100));
+    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(title, fragment->app->ui->font.heading2, 0);
+    lv_obj_set_style_text_color(title, lv_color_white(), 0);
     lv_label_set_text_static(title, "Stream info");
 
-    lv_obj_t *badge = lv_obj_create(title_row);
-    lv_obj_remove_style_all(badge);
-    lv_obj_clear_flag(badge, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(badge, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(badge, lv_color_hex(APP_COLOR_GLASS_LIGHT), 0);
-    lv_obj_set_style_bg_opa(badge, LV_OPA_30, 0);
-    lv_obj_set_style_border_width(badge, LV_DPX(1), 0);
-    lv_obj_set_style_border_color(badge, lv_color_white(), 0);
-    lv_obj_set_style_border_opa(badge, LV_OPA_20, 0);
-    lv_obj_set_style_radius(badge, LV_DPX(APP_RADIUS_BTN), 0);
-    lv_obj_set_style_pad_hor(badge, LV_DPX(14), 0);
-    lv_obj_set_style_pad_ver(badge, LV_DPX(4), 0);
-    lv_obj_t *format_label = lv_label_create(badge);
+    /* Plain wrapping text instead of a fixed pill: a long "1920 x 1080 / HEVC / Opus" line can no longer
+     * push past its column and run underneath the buttons. */
+    lv_obj_t *format_label = lv_label_create(info);
+    lv_obj_set_width(format_label, LV_PCT(100));
+    lv_label_set_long_mode(format_label, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(format_label, fragment->app->ui->font.small, 0);
-    lv_obj_set_style_text_color(format_label, lv_color_hex(APP_COLOR_TEXT), 0);
+    lv_obj_set_style_text_color(format_label, lv_color_hex(APP_COLOR_ACCENT), 0);
     lv_label_set_text_static(format_label, "Active stream");
 
     lv_obj_t *stats = lv_label_create(info);
@@ -172,21 +156,24 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     fragment->format_label = format_label;
     fragment->stats_label = stats;
 
+    /* Fixed-size button column: its width never depends on the info text, so the buttons can't overlap. */
     lv_obj_t *actions = lv_obj_create(content);
     lv_obj_remove_style_all(actions);
     lv_obj_clear_flag(actions, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_size(actions, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(actions, 0);
     lv_obj_set_layout(actions, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(actions, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_gap(actions, LV_DPX(12), 0);
-    /* Buttons sit at the edge of this shrink-wrapped row: let their focus outline/halo spill out. */
+    lv_obj_set_style_pad_gap(actions, LV_DPX(16), 0);
+    /* Buttons sit at the edge of this shrink-wrapped row: let their focus glow spill out. */
     lv_obj_add_flag(actions, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
     lv_obj_t *resume = lv_btn_create(actions);
+    lv_obj_set_size(resume, LV_DPX(170), LV_DPX(52));
     lv_obj_set_style_radius(resume, LV_DPX(APP_RADIUS_BTN), 0);
-    lv_obj_set_style_pad_hor(resume, LV_DPX(22), 0);
-    lv_obj_set_style_pad_ver(resume, LV_DPX(12), 0);
+    lv_obj_set_style_pad_hor(resume, LV_DPX(16), 0);
+    lv_obj_set_style_pad_ver(resume, LV_DPX(8), 0);
     lv_obj_set_style_pad_gap(resume, LV_DPX(10), 0);
     lv_obj_set_flex_flow(resume, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(resume, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -195,23 +182,24 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_add_event_cb(resume, action_key_cb, LV_EVENT_KEY, self);
     lv_obj_t *resume_icon = lv_label_create(resume);
     lv_obj_add_style(resume_icon, &fragment->app->ui->styles.action_btn_label, 0);
-    lv_obj_set_style_text_color(resume_icon, lv_color_hex(APP_COLOR_PLAY_OUTLINE), 0);
+    lv_obj_set_style_text_color(resume_icon, lv_color_hex(APP_COLOR_PLAY_HOVER), 0);
+    lv_obj_set_style_text_color(resume_icon, lv_color_white(), LV_STATE_FOCUS_KEY);
     lv_label_set_text_static(resume_icon, BS_SYMBOL_PLAY_CIRCLE_FILL);
     lv_obj_t *resume_label = lv_label_create(resume);
     lv_label_set_text_static(resume_label, "Resume");
     fragment->resume_btn = resume;
 
     lv_obj_t *quit = lv_btn_create(actions);
+    lv_obj_set_size(quit, LV_DPX(190), LV_DPX(52));
     lv_obj_set_style_radius(quit, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_bg_color(quit, lv_color_hex(APP_COLOR_DANGER), 0);
-    lv_obj_set_style_bg_opa(quit, LV_OPA_70, 0);
-    lv_obj_set_style_border_color(quit, lv_color_hex(0xffa3b1), 0);
-    lv_obj_set_style_border_opa(quit, LV_OPA_40, 0);
+    lv_obj_set_style_bg_opa(quit, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_opa(quit, LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_color(quit, lv_color_hex(APP_COLOR_DANGER_FOCUS), LV_STATE_FOCUS_KEY);
     lv_obj_set_style_bg_opa(quit, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_shadow_color(quit, lv_color_hex(APP_COLOR_DANGER), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_pad_hor(quit, LV_DPX(22), 0);
-    lv_obj_set_style_pad_ver(quit, LV_DPX(12), 0);
+    lv_obj_set_style_shadow_color(quit, lv_color_hex(APP_COLOR_DANGER_FOCUS), LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_pad_hor(quit, LV_DPX(16), 0);
+    lv_obj_set_style_pad_ver(quit, LV_DPX(8), 0);
     lv_obj_set_style_pad_gap(quit, LV_DPX(10), 0);
     lv_obj_set_flex_flow(quit, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(quit, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);

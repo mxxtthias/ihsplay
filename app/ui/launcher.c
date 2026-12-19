@@ -124,33 +124,25 @@ static void constructor(lv_fragment_t *self, void *arg) {
     lv_style_set_text_color(&fragment->styles.option_icon, lv_color_hex(APP_COLOR_ACCENT));
     lv_style_set_translate_y(&fragment->styles.option_icon, LV_DPX(4));
 
+    /* Flat Steam "Play" green: solid fill, no gradient, no rim. Focus brightens it and adds a thin white
+     * outline plus a soft green glow (the only glassy touch). */
     lv_style_init(&fragment->styles.play_btn);
     lv_style_set_bg_color(&fragment->styles.play_btn, lv_color_hex(APP_COLOR_PLAY));
-    lv_style_set_bg_grad_color(&fragment->styles.play_btn, lv_color_hex(0x314a16));
-    lv_style_set_bg_grad_dir(&fragment->styles.play_btn, LV_GRAD_DIR_VER);
-    lv_style_set_bg_opa(&fragment->styles.play_btn, LV_OPA_90);
-    lv_style_set_border_width(&fragment->styles.play_btn, LV_DPX(1));
-    lv_style_set_border_color(&fragment->styles.play_btn, lv_color_white());
-    lv_style_set_border_opa(&fragment->styles.play_btn, LV_OPA_20);
+    lv_style_set_bg_opa(&fragment->styles.play_btn, LV_OPA_COVER);
+    lv_style_set_border_width(&fragment->styles.play_btn, 0);
     lv_style_set_radius(&fragment->styles.play_btn, LV_DPX(APP_RADIUS_TILE));
-    lv_style_set_shadow_width(&fragment->styles.play_btn, LV_DPX(24));
-    lv_style_set_shadow_color(&fragment->styles.play_btn, lv_color_hex(APP_COLOR_PLAY));
-    lv_style_set_shadow_opa(&fragment->styles.play_btn, LV_OPA_40);
+    lv_style_set_shadow_width(&fragment->styles.play_btn, 0);
     lv_style_set_text_color(&fragment->styles.play_btn, lv_color_white());
 
     lv_style_init(&fragment->styles.play_btn_focused);
     lv_style_set_bg_color(&fragment->styles.play_btn_focused, lv_color_hex(APP_COLOR_PLAY_HOVER));
-    lv_style_set_bg_grad_color(&fragment->styles.play_btn_focused, lv_color_hex(0x4b7718));
-    lv_style_set_bg_grad_dir(&fragment->styles.play_btn_focused, LV_GRAD_DIR_VER);
     lv_style_set_bg_opa(&fragment->styles.play_btn_focused, LV_OPA_COVER);
-    lv_style_set_border_color(&fragment->styles.play_btn_focused, lv_color_white());
-    lv_style_set_border_opa(&fragment->styles.play_btn_focused, LV_OPA_60);
-    lv_style_set_shadow_width(&fragment->styles.play_btn_focused, LV_DPX(28));
-    lv_style_set_shadow_color(&fragment->styles.play_btn_focused, lv_color_hex(APP_COLOR_PLAY_OUTLINE));
-    lv_style_set_shadow_opa(&fragment->styles.play_btn_focused, LV_OPA_50);
+    lv_style_set_shadow_width(&fragment->styles.play_btn_focused, LV_DPX(22));
+    lv_style_set_shadow_color(&fragment->styles.play_btn_focused, lv_color_hex(APP_COLOR_PLAY_HOVER));
+    lv_style_set_shadow_opa(&fragment->styles.play_btn_focused, LV_OPA_30);
     lv_style_set_outline_width(&fragment->styles.play_btn_focused, LV_DPX(2));
-    lv_style_set_outline_color(&fragment->styles.play_btn_focused, lv_color_hex(APP_COLOR_PLAY_OUTLINE));
-    lv_style_set_outline_opa(&fragment->styles.play_btn_focused, LV_OPA_COVER);
+    lv_style_set_outline_color(&fragment->styles.play_btn_focused, lv_color_white());
+    lv_style_set_outline_opa(&fragment->styles.play_btn_focused, LV_OPA_80);
     lv_style_set_outline_pad(&fragment->styles.play_btn_focused, LV_DPX(2));
 
     lv_style_init(&fragment->styles.play_btn_pressed);
@@ -158,12 +150,12 @@ static void constructor(lv_fragment_t *self, void *arg) {
     lv_style_set_bg_opa(&fragment->styles.play_btn_pressed, LV_OPA_COVER);
 
     lv_style_init(&fragment->styles.option_btn);
-    lv_style_set_bg_color(&fragment->styles.option_btn, lv_color_hex(APP_COLOR_GLASS_LIGHT));
-    lv_style_set_bg_opa(&fragment->styles.option_btn, LV_OPA_40);
+    lv_style_set_bg_color(&fragment->styles.option_btn, lv_color_hex(APP_COLOR_BUTTON));
+    lv_style_set_bg_opa(&fragment->styles.option_btn, LV_OPA_60);
     lv_style_set_radius(&fragment->styles.option_btn, LV_DPX(APP_RADIUS_BTN));
     lv_style_set_border_width(&fragment->styles.option_btn, LV_DPX(1));
     lv_style_set_border_color(&fragment->styles.option_btn, lv_color_white());
-    lv_style_set_border_opa(&fragment->styles.option_btn, LV_OPA_20);
+    lv_style_set_border_opa(&fragment->styles.option_btn, LV_OPA_10);
     lv_style_set_pad_hor(&fragment->styles.option_btn, LV_DPX(18));
 }
 

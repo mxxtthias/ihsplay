@@ -127,10 +127,11 @@ app_ui_t *app_ui_create(app_t *app, lv_disp_t *disp) {
     lv_coord_t r_tr = zoom_tr / 8;
     lv_coord_t r_br = zoom_br / 8;
     lv_coord_t r_bl = zoom_bl / 8;
-    app_ui_add_ambient_glow(ambient, 0x1b74e8, LV_OPA_50, zoom_tl, -r_tl / 4, -r_tl / 4);
-    app_ui_add_ambient_glow(ambient, 0x6a4dd8, LV_OPA_40, zoom_tr, width + r_tr / 4, -r_tr / 5);
-    app_ui_add_ambient_glow(ambient, 0x0fa8c9, LV_OPA_40, zoom_br, width + r_br / 5, height + r_br / 4);
-    app_ui_add_ambient_glow(ambient, 0x2a54c8, LV_OPA_30, zoom_bl, -r_bl / 4, height + r_bl / 5);
+    /* Calm blue-only glow: the "glass" half of the look, kept faint so surfaces still read as flat Steam panels. */
+    app_ui_add_ambient_glow(ambient, 0x1b74e8, LV_OPA_30, zoom_tl, -r_tl / 4, -r_tl / 4);
+    app_ui_add_ambient_glow(ambient, 0x1b74e8, LV_OPA_20, zoom_tr, width + r_tr / 4, -r_tr / 5);
+    app_ui_add_ambient_glow(ambient, 0x0f8fc9, LV_OPA_20, zoom_br, width + r_br / 5, height + r_br / 4);
+    app_ui_add_ambient_glow(ambient, 0x1b74e8, LV_OPA_20, zoom_bl, -r_bl / 4, height + r_bl / 5);
     return ui;
 }
 

@@ -24,9 +24,9 @@ lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_layout(content, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(content, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_gap(content, LV_DPX(20), 0);
+    lv_obj_set_style_pad_gap(content, LV_DPX(24), 0);
 
-    /* Centered text block taking all the space left of the spinner. */
+    /* Left-aligned text block taking all the space left of the spinner. */
     lv_obj_t *text_col = lv_obj_create(content);
     lv_obj_remove_style_all(text_col);
     lv_obj_clear_flag(text_col, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
@@ -35,21 +35,21 @@ lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_flex_grow(text_col, 1);
     lv_obj_set_layout(text_col, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(text_col, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(text_col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(text_col, LV_DPX(4), 0);
+    lv_obj_set_flex_align(text_col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(text_col, LV_DPX(6), 0);
 
     lv_obj_t *title = lv_label_create(text_col);
     lv_obj_set_width(title, LV_PCT(100));
-    lv_obj_set_style_text_font(title, fragment->app->ui->font.heading3, 0);
-    lv_obj_set_style_text_color(title, lv_color_hex(APP_COLOR_ACCENT), 0);
-    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(title, fragment->app->ui->font.heading1, 0);
+    lv_obj_set_style_text_color(title, lv_color_white(), 0);
+    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_LEFT, 0);
     lv_label_set_text_static(title, "Connecting");
 
     lv_obj_t *subtitle = lv_label_create(text_col);
     lv_obj_set_width(subtitle, LV_PCT(100));
     lv_label_set_long_mode(subtitle, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_color(subtitle, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
-    lv_obj_set_style_text_align(subtitle, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_align(subtitle, LV_TEXT_ALIGN_LEFT, 0);
     lv_label_set_text_fmt(subtitle, "Setting up streaming for %s...", session_fragment_get_host_name(session_fragment));
 
     lv_obj_t *spinner = lv_spinner_create(content, 1000, 60);

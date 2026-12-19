@@ -136,18 +136,12 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_clear_flag(detail, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_height(detail, LV_PCT(100));
     lv_obj_set_flex_grow(detail, 1);
-    lv_obj_set_style_bg_color(detail, lv_color_hex(APP_COLOR_GLASS_BG), 0);
-    lv_obj_set_style_bg_grad_color(detail, lv_color_hex(0x07101d), 0);
-    lv_obj_set_style_bg_grad_dir(detail, LV_GRAD_DIR_VER, 0);
-    lv_obj_set_style_bg_opa(detail, LV_OPA_70, 0);
+    lv_obj_set_style_bg_color(detail, lv_color_hex(APP_COLOR_SURFACE), 0);
+    lv_obj_set_style_bg_opa(detail, LV_OPA_90, 0);
     lv_obj_set_style_radius(detail, LV_DPX(APP_RADIUS_CARD), 0);
     lv_obj_set_style_border_width(detail, LV_DPX(1), 0);
     lv_obj_set_style_border_color(detail, lv_color_white(), 0);
-    lv_obj_set_style_border_opa(detail, LV_OPA_20, 0);
-    lv_obj_set_style_shadow_color(detail, lv_color_black(), 0);
-    lv_obj_set_style_shadow_opa(detail, LV_OPA_40, 0);
-    lv_obj_set_style_shadow_width(detail, LV_DPX(20), 0);
-    lv_obj_set_style_shadow_ofs_y(detail, LV_DPX(6), 0);
+    lv_obj_set_style_border_opa(detail, LV_OPA_10, 0);
     fragment->detail = detail;
 
     for (int i = 0; i < SETTINGS_PANE_COUNT; i++) {
@@ -159,14 +153,16 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
         lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_gap(btn, LV_DPX(12), 0);
         lv_obj_set_style_pad_ver(btn, LV_DPX(10), 0);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(APP_COLOR_GLASS_LIGHT), LV_STATE_CHECKED);
-        lv_obj_set_style_bg_opa(btn, LV_OPA_70, LV_STATE_CHECKED);
-        lv_obj_set_style_border_color(btn, lv_color_hex(APP_COLOR_ACCENT), LV_STATE_CHECKED);
-        lv_obj_set_style_border_opa(btn, LV_OPA_60, LV_STATE_CHECKED);
+        /* Unselected rows stay quiet; the selected one gets a lighter grey fill and a blue left-ish accent rim. */
+        lv_obj_set_style_bg_opa(btn, LV_OPA_30, 0);
+        lv_obj_set_style_bg_color(btn, lv_color_hex(APP_COLOR_BUTTON), LV_STATE_CHECKED);
+        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_CHECKED);
+        lv_obj_set_style_border_color(btn, lv_color_hex(APP_COLOR_FOCUS), LV_STATE_CHECKED);
+        lv_obj_set_style_border_opa(btn, LV_OPA_80, LV_STATE_CHECKED);
         lv_obj_set_style_bg_color(btn, lv_color_hex(APP_COLOR_FOCUS), LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_bg_opa(btn, LV_OPA_80, LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
         lv_obj_set_style_border_color(btn, lv_color_white(), LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
-        lv_obj_set_style_border_opa(btn, LV_OPA_70, LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
+        lv_obj_set_style_border_opa(btn, LV_OPA_20, LV_STATE_CHECKED | LV_STATE_FOCUS_KEY);
 
         lv_obj_t *icon = lv_label_create(btn);
         lv_obj_set_style_text_font(icon, fragment->app->ui->iconfont.heading3, 0);

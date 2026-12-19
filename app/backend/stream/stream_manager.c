@@ -676,11 +676,11 @@ void stream_manager_user_mark(stream_manager_t *manager) {
     snprintf(text, sizeof(text), "Mark %d saved in the log", n);
     lv_obj_t *label = lv_label_create(lv_layer_top());
     lv_label_set_text(label, text);
-    lv_obj_set_style_bg_color(label, lv_color_hex(0x0c1626), 0);
-    lv_obj_set_style_bg_opa(label, LV_OPA_80, 0);
+    lv_obj_set_style_bg_color(label, lv_color_hex(APP_COLOR_SURFACE), 0);
+    lv_obj_set_style_bg_opa(label, LV_OPA_90, 0);
     lv_obj_set_style_border_width(label, LV_DPX(1), 0);
     lv_obj_set_style_border_color(label, lv_color_white(), 0);
-    lv_obj_set_style_border_opa(label, LV_OPA_20, 0);
+    lv_obj_set_style_border_opa(label, LV_OPA_10, 0);
     lv_obj_set_style_radius(label, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_text_color(label, lv_color_white(), 0);
     lv_obj_set_style_pad_hor(label, LV_DPX(20), 0);
