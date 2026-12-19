@@ -63,5 +63,6 @@ if [ "${1:-}" = "--session" ]; then
 fi
 
 export BUILD_DIR OUT_DIR
-xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" "${BASH_SOURCE[0]}" --session
+# Through bash explicitly: the executable bit is lost when files are uploaded from the GitHub web UI
+xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" bash "${BASH_SOURCE[0]}" --session
 echo "Screenshots written to $OUT_DIR"
