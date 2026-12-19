@@ -7,11 +7,43 @@ on:
       - '**'
     branches:
       - '**'
+# A new push to the same branch cancels the run still going for the previous one.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   # Customize the CMake build type here (Release, Debug, RelWithDebInfo, etc.)
   BUILD_TYPE: Release
 
 jobs:
+  ui-check:
+    # Quick desktop build + screenshots of the UI: compile errors and layout problems show up here before the
+    # slower webOS build finishes. The screenshots are attached to the run as "ui-preview".
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Install build and screenshot dependencies
+        run: |
+          sudo apt-get -y -qq update
+          sudo apt-get -y -qq install cmake ninja-build libsdl2-dev libfreetype-dev libfontconfig-dev \
+            libprotobuf-c-dev libopus-dev libmbedtls-dev uuid-dev libasound2-dev libpulse-dev \
+            protobuf-c-compiler xvfb xdotool imagemagick
+
+      - name: Build desktop version and take screenshots
+        run: tools/dev/ui-preview.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-preview
+          path: ui-preview/*
+
   build-webos:
     runs-on: ubuntu-latest
 
@@ -40,7 +72,15 @@ jobs:
       - name: Install Tools
         run: sudo apt-get install ./temp/*.deb
 
+      - name: Cache webOS NDK
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/arm-webos-linux-gnueabi_sdk-buildroot.tar.gz
+          key: webos-ndk-webos-b17b4cc
+
       - name: Download webOS NDK
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
         uses: robinraju/release-downloader@v1.9
         with:
           repository: "openlgtv/buildroot-nc4"
