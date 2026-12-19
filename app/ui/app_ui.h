@@ -12,6 +12,7 @@ typedef struct app_ui_t {
     app_t *app;
     lv_theme_t theme;
     lv_obj_t *root;
+    lv_obj_t *ambient;
     lv_fragment_manager_t *fm;
     SDL_Window *window;
     app_ui_fontset_t font;

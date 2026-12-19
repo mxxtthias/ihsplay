@@ -137,7 +137,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *parent) {
     lv_obj_set_size(live_badge, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_bg_color(live_badge, lv_color_hex(APP_COLOR_FOCUS), 0);
     lv_obj_set_style_bg_opa(live_badge, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(live_badge, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(live_badge, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_pad_hor(live_badge, LV_DPX(12), 0);
     lv_obj_set_style_pad_ver(live_badge, LV_DPX(4), 0);
     lv_obj_t *live_label = lv_label_create(live_badge);
@@ -168,7 +168,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *parent) {
     lv_obj_set_flex_grow(box, 1);
     lv_obj_set_style_bg_color(box, lv_color_hex(0x050911), 0);
     lv_obj_set_style_bg_opa(box, LV_OPA_90, 0);
-    lv_obj_set_style_radius(box, LV_DPX(20), 0);
+    lv_obj_set_style_radius(box, LV_DPX(APP_RADIUS_TILE), 0);
     lv_obj_set_style_border_width(box, LV_DPX(1), 0);
     lv_obj_set_style_border_color(box, lv_color_white(), 0);
     lv_obj_set_style_border_opa(box, LV_OPA_20, 0);

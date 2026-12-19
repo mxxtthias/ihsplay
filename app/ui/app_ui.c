@@ -14,10 +14,26 @@
 #include "lvgl/mouse.h"
 #include "lvgl/theme.h"
 #include "backend/stream_manager.h"
+#include "ui_glass_glow.h"
 
 static void app_input_populate_group(app_ui_t *ui);
 
 static void app_ui_focus_cb(lv_group_t *group);
+
+/* Soft coloured ambient light behind the frosted glass, like the living backdrop Liquid Glass refracts.
+ * cx/cy is where the centre of the radial light should sit, in screen pixels. */
+static void app_ui_add_ambient_glow(lv_obj_t *parent, uint32_t color, lv_opa_t opa, uint16_t zoom,
+                                    lv_coord_t cx, lv_coord_t cy) {
+    lv_obj_t *glow = lv_img_create(parent);
+    lv_img_set_src(glow, &ui_glass_glow);
+    lv_img_set_zoom(glow, zoom);
+    lv_obj_set_style_img_recolor(glow, lv_color_hex(color), 0);
+    lv_obj_set_style_img_recolor_opa(glow, LV_OPA_COVER, 0);
+    lv_obj_set_style_img_opa(glow, opa, 0);
+    lv_obj_clear_flag(glow, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    /* The 64x64 source is scaled around its centre, so the widget's top-left sits 32px up/left of cx/cy. */
+    lv_obj_align(glow, LV_ALIGN_TOP_LEFT, cx - 32, cy - 32);
+}
 
 /* Look for a bundled font next to the executable first, then relative to the working directory. */
 static bool app_ui_find_font(const char *base_path, const char *name, char *out, size_t size) {
@@ -77,7 +93,8 @@ app_ui_t *app_ui_create(app_t *app, lv_disp_t *disp) {
                             ttf_bootstrap_icons_size);
     app_ui_fontset_apply_fallback(&ui->font, &ui->iconfont);
 
-    lv_obj_set_style_bg_opa(ui->root, LV_OPA_0, 0);
+    /* Show the themed deep-gradient backdrop so translucent glass surfaces have something to refract. */
+    lv_obj_set_style_bg_opa(ui->root, LV_OPA_COVER, 0);
 
     lv_style_init(&ui->styles.action_btn_label);
     lv_style_set_text_font(&ui->styles.action_btn_label, ui->iconfont.heading2);
@@ -85,6 +102,35 @@ app_ui_t *app_ui_create(app_t *app, lv_disp_t *disp) {
     lv_theme_set_parent(&ui->theme, lv_disp_get_theme(disp));
     app_theme_init(&ui->theme, ui);
     lv_disp_set_theme(disp, &ui->theme);
+
+    /* Backdrop layer below the app fragments so the coloured lights never cover the UI or the video. */
+    lv_obj_t *ambient = lv_obj_create(ui->root);
+    lv_obj_remove_style_all(ambient);
+    lv_obj_clear_flag(ambient, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(ambient, LV_PCT(100), LV_PCT(100));
+    ui->ambient = ambient;
+
+    lv_coord_t width = lv_disp_get_hor_res(disp);
+    lv_coord_t height = lv_disp_get_ver_res(disp);
+    lv_coord_t short_side = LV_MIN(width, height);
+    /* Glow radius scales with the screen but is capped so 4K TVs don't pay for huge transformed images. */
+    uint32_t base_zoom = (uint32_t) short_side * 4;
+    if (base_zoom > 4320) {
+        base_zoom = 4320;
+    }
+    uint16_t zoom_tl = (uint16_t) base_zoom;
+    uint16_t zoom_tr = (uint16_t) (base_zoom * 7 / 8);
+    uint16_t zoom_br = zoom_tl;
+    uint16_t zoom_bl = (uint16_t) (base_zoom * 3 / 4);
+    /* The radial light's reach is zoom / 8 pixels; park each centre just outside its corner. */
+    lv_coord_t r_tl = zoom_tl / 8;
+    lv_coord_t r_tr = zoom_tr / 8;
+    lv_coord_t r_br = zoom_br / 8;
+    lv_coord_t r_bl = zoom_bl / 8;
+    app_ui_add_ambient_glow(ambient, 0x1b74e8, LV_OPA_50, zoom_tl, -r_tl / 4, -r_tl / 4);
+    app_ui_add_ambient_glow(ambient, 0x6a4dd8, LV_OPA_40, zoom_tr, width + r_tr / 4, -r_tr / 5);
+    app_ui_add_ambient_glow(ambient, 0x0fa8c9, LV_OPA_40, zoom_br, width + r_br / 5, height + r_br / 4);
+    app_ui_add_ambient_glow(ambient, 0x2a54c8, LV_OPA_30, zoom_bl, -r_bl / 4, height + r_bl / 5);
     return ui;
 }
 

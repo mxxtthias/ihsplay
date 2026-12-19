@@ -7,6 +7,7 @@
 #include "app.h"
 #include "ui/app_ui.h"
 #include "util/listeners_list.h"
+#include "lvgl/theme.h"
 
 #include "ihslib/hid/sdl.h"
 
@@ -680,7 +681,7 @@ void stream_manager_user_mark(stream_manager_t *manager) {
     lv_obj_set_style_border_width(label, LV_DPX(1), 0);
     lv_obj_set_style_border_color(label, lv_color_white(), 0);
     lv_obj_set_style_border_opa(label, LV_OPA_20, 0);
-    lv_obj_set_style_radius(label, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(label, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_text_color(label, lv_color_white(), 0);
     lv_obj_set_style_pad_hor(label, LV_DPX(20), 0);
     lv_obj_set_style_pad_ver(label, LV_DPX(10), 0);

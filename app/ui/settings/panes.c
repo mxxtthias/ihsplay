@@ -334,7 +334,7 @@ static lv_obj_t *about_create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_flex_flow(term, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_bg_color(term, lv_color_hex(0x050911), 0);
     lv_obj_set_style_bg_opa(term, LV_OPA_90, 0);
-    lv_obj_set_style_radius(term, LV_DPX(20), 0);
+    lv_obj_set_style_radius(term, LV_DPX(APP_RADIUS_CARD), 0);
     lv_obj_set_style_border_width(term, LV_DPX(1), 0);
     lv_obj_set_style_border_color(term, lv_color_white(), 0);
     lv_obj_set_style_border_opa(term, LV_OPA_20, 0);
@@ -383,7 +383,7 @@ static lv_obj_t *about_create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_width(box, LV_PCT(100));
     lv_obj_set_flex_grow(box, 1);
     lv_obj_set_style_pad_all(box, LV_DPX(14), 0);
-    lv_obj_set_style_radius(box, LV_DPX(16), 0);
+    lv_obj_set_style_radius(box, LV_DPX(APP_RADIUS_CARD), 0);
     lv_obj_set_style_outline_width(box, LV_DPX(2), LV_STATE_FOCUS_KEY);
     lv_obj_set_style_outline_color(box, lv_color_hex(APP_COLOR_ACCENT), LV_STATE_FOCUS_KEY);
     lv_obj_set_style_outline_opa(box, LV_OPA_80, LV_STATE_FOCUS_KEY);

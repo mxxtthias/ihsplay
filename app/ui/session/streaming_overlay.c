@@ -153,7 +153,7 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_border_width(badge, LV_DPX(1), 0);
     lv_obj_set_style_border_color(badge, lv_color_white(), 0);
     lv_obj_set_style_border_opa(badge, LV_OPA_20, 0);
-    lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(badge, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_pad_hor(badge, LV_DPX(14), 0);
     lv_obj_set_style_pad_ver(badge, LV_DPX(4), 0);
     lv_obj_t *format_label = lv_label_create(badge);
@@ -180,9 +180,11 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(actions, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_gap(actions, LV_DPX(12), 0);
+    /* Buttons sit at the edge of this shrink-wrapped row: let their focus outline/halo spill out. */
+    lv_obj_add_flag(actions, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
     lv_obj_t *resume = lv_btn_create(actions);
-    lv_obj_set_style_radius(resume, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(resume, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_pad_hor(resume, LV_DPX(22), 0);
     lv_obj_set_style_pad_ver(resume, LV_DPX(12), 0);
     lv_obj_set_style_pad_gap(resume, LV_DPX(10), 0);
@@ -200,7 +202,7 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     fragment->resume_btn = resume;
 
     lv_obj_t *quit = lv_btn_create(actions);
-    lv_obj_set_style_radius(quit, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(quit, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_bg_color(quit, lv_color_hex(APP_COLOR_DANGER), 0);
     lv_obj_set_style_bg_opa(quit, LV_OPA_70, 0);
     lv_obj_set_style_border_color(quit, lv_color_hex(0xffa3b1), 0);
@@ -274,14 +276,8 @@ static void quit_clicked_cb(lv_event_t *e) {
     streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
     lv_fragment_t *session_fragment = lv_fragment_get_parent(&fragment->base);
     const char *host = session_fragment != NULL ? session_fragment_get_host_name(session_fragment) : NULL;
-    char text[640];
-    char stats[256];
-    if (format_stats(fragment, stats, sizeof(stats))) {
-        snprintf(text, sizeof(text), "Disconnect from %s?\n\n%s\n\nThe stream will end.", host != NULL ? host : "this host",
-                 stats);
-    } else {
-        snprintf(text, sizeof(text), "Disconnect from %s?\n\nThe stream will end.", host != NULL ? host : "this host");
-    }
+    char text[256];
+    snprintf(text, sizeof(text), "Disconnect from %s?\n\nThe stream will end.", host != NULL ? host : "this host");
     static const char *btn_txts[] = {"Disconnect", "Cancel", ""};
     lv_obj_t *mbox = lv_msgbox_create(NULL, NULL, text, btn_txts, false);
     lv_obj_add_event_cb(mbox, disconnect_confirm_cb, LV_EVENT_VALUE_CHANGED, fragment->app);

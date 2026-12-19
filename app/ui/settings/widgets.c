@@ -16,7 +16,7 @@ lv_obj_t *settings_select_create(lv_obj_t *parent, const char *name) {
 lv_obj_t *settings_row_create(lv_obj_t *parent) {
     lv_obj_t *btn = lv_btn_create(parent);
     lv_obj_set_width(btn, LV_PCT(100));
-    lv_obj_set_style_radius(btn, LV_DPX(16), 0);
+    lv_obj_set_style_radius(btn, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_t *label = lv_label_create(btn);
     lv_label_set_text(label, "");
@@ -30,7 +30,7 @@ static lv_obj_t *create_value_pill(lv_obj_t *parent, const char *value) {
     lv_obj_set_size(pill, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_bg_color(pill, lv_color_hex(APP_COLOR_BG_DEEP), 0);
     lv_obj_set_style_bg_opa(pill, LV_OPA_60, 0);
-    lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(pill, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_pad_hor(pill, LV_DPX(14), 0);
     lv_obj_set_style_pad_ver(pill, LV_DPX(5), 0);
     lv_obj_set_style_border_width(pill, LV_DPX(1), 0);
@@ -47,7 +47,7 @@ static lv_obj_t *create_value_pill(lv_obj_t *parent, const char *value) {
 lv_obj_t *settings_kv_row_create(lv_obj_t *parent, const char *title, const char *value) {
     lv_obj_t *btn = lv_btn_create(parent);
     lv_obj_set_width(btn, LV_PCT(100));
-    lv_obj_set_style_radius(btn, LV_DPX(18), 0);
+    lv_obj_set_style_radius(btn, LV_DPX(APP_RADIUS_TILE), 0);
     lv_obj_set_style_pad_hor(btn, LV_DPX(18), 0);
     lv_obj_set_style_pad_ver(btn, LV_DPX(12), 0);
     lv_obj_set_layout(btn, LV_LAYOUT_FLEX);
@@ -85,7 +85,7 @@ lv_obj_t *settings_info_row_create(lv_obj_t *parent, const char *title, const ch
     lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_style_bg_color(row, lv_color_hex(APP_COLOR_GLASS_LIGHT), 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_30, 0);
-    lv_obj_set_style_radius(row, LV_DPX(18), 0);
+    lv_obj_set_style_radius(row, LV_DPX(APP_RADIUS_TILE), 0);
     lv_obj_set_style_border_width(row, LV_DPX(1), 0);
     lv_obj_set_style_border_color(row, lv_color_white(), 0);
     lv_obj_set_style_border_opa(row, LV_OPA_10, 0);

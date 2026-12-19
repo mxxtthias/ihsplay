@@ -14,7 +14,6 @@
 #include "connection_progress.h"
 #include "backend/input_manager.h"
 #include "logging.h"
-#include "util/applog.h"
 #include "config.h"
 #include "ui/connection/connection_fragment.h"
 #include "lvgl/theme.h"
@@ -145,9 +144,9 @@ static void constructor(lv_fragment_t *self, void *args) {
     lv_style_set_bg_opa(&fragment->styles.overlay, LV_OPA_80);
     lv_style_set_shadow_color(&fragment->styles.overlay, lv_color_black());
     lv_style_set_shadow_opa(&fragment->styles.overlay, LV_OPA_50);
-    lv_style_set_shadow_width(&fragment->styles.overlay, LV_DPX(32));
-    lv_style_set_shadow_ofs_y(&fragment->styles.overlay, LV_DPX(8));
-    lv_style_set_radius(&fragment->styles.overlay, LV_DPX(26));
+    lv_style_set_shadow_width(&fragment->styles.overlay, LV_DPX(20));
+    lv_style_set_shadow_ofs_y(&fragment->styles.overlay, LV_DPX(4));
+    lv_style_set_radius(&fragment->styles.overlay, LV_DPX(APP_RADIUS_CARD));
     lv_style_set_pad_ver(&fragment->styles.overlay, LV_DPX(14));
     lv_style_set_pad_hor(&fragment->styles.overlay, LV_DPX(28));
     lv_style_set_width(&fragment->styles.overlay, LV_PCT(96));
@@ -176,7 +175,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_size(overlay_hint, LV_SIZE_CONTENT, LV_DPX(60));
     lv_obj_set_style_bg_opa(overlay_hint, LV_OPA_80, 0);
     lv_obj_set_style_bg_color(overlay_hint, lv_color_hex(APP_COLOR_BG_DEEP), 0);
-    lv_obj_set_style_radius(overlay_hint, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(overlay_hint, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_border_width(overlay_hint, LV_DPX(1), 0);
     lv_obj_set_style_border_color(overlay_hint, lv_color_white(), 0);
     lv_obj_set_style_border_opa(overlay_hint, LV_OPA_20, 0);
@@ -207,7 +206,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     fragment->overlay_progress = overlay_progress;
 
     lv_obj_add_flag(overlay_hint, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_align(overlay_hint, LV_ALIGN_LEFT_MID, 0, LV_PCT(10));
+    lv_obj_align(overlay_hint, LV_ALIGN_LEFT_MID, LV_DPX(12), LV_PCT(10));
 
     return obj;
 }
@@ -232,6 +231,9 @@ static void obj_created(lv_fragment_t *self, lv_obj_t *obj) {
     app_ui_set_ignore_keys(fragment->app->ui, true);
 
     lv_obj_set_style_bg_opa(lv_scr_act(), LV_OPA_TRANSP, 0);
+    if (fragment->app->ui->ambient != NULL) {
+        lv_obj_add_flag(fragment->app->ui->ambient, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 static void obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
@@ -246,6 +248,9 @@ static void obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
     }
 
     lv_obj_set_style_bg_opa(lv_scr_act(), LV_OPA_COVER, 0);
+    if (fragment->app->ui->ambient != NULL) {
+        lv_obj_clear_flag(fragment->app->ui->ambient, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 static bool event_cb(lv_fragment_t *self, int code, void *userdata) {
@@ -297,26 +302,16 @@ static void session_disconnected_main(const IHS_SessionInfo *info, bool requeste
     if (!requested) {
         static const char *btn_txts_ok[] = {"OK", ""};
         static const char *btn_txts_reconnect[] = {"Reconnect", "Close", ""};
-        char text[1280];
+        char text[640];
         const char *host_name = fragment->args.host.hostname;
         if (timed_out) {
             snprintf(text, sizeof(text), "Lost the connection to %s: it stopped responding. Check the Wi-Fi.",
                      host_name);
         } else {
             // ihslib also ends the session itself (decoder error, data channel failure), and the app can't tell that
-            // from the host closing it, so the last warnings are shown to say what happened.
+            // from the host closing it, so a generic message covers both.
             snprintf(text, sizeof(text), "The stream with %s ended (the host closed it, or an error on this TV).",
                      host_name);
-        }
-        char issues[400];
-        if (applog_recent_issues(issues, sizeof(issues), 20) > 0) {
-            size_t used = strlen(text);
-            snprintf(text + used, sizeof(text) - used, "\n\nLast problems:\n%s", issues);
-        }
-        char stats_text[256];
-        if (stream_manager_format_stats(fragment->app->stream_manager, stats_text, sizeof(stats_text))) {
-            size_t used = strlen(text);
-            snprintf(text + used, sizeof(text) - used, "\n\nLast stats:\n%s", stats_text);
         }
         // A session without a key (debug builds only) has nothing to reconnect to
         bool can_reconnect = fragment->args.session.sessionKeyLen > 0;

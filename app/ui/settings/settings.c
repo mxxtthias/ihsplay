@@ -105,7 +105,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_t *header = lv_win_get_header(win);
     lv_obj_t *btn_close = lv_btn_create(header);
     lv_obj_set_size(btn_close, LV_DPX(40), LV_DPX(40));
-    lv_obj_set_style_radius(btn_close, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(btn_close, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_t *btn_close_icon = lv_label_create(btn_close);
     lv_obj_set_style_text_font(btn_close_icon, fragment->app->ui->iconfont.heading3, 0);
     lv_label_set_text_static(btn_close_icon, BS_SYMBOL_X_LG);
@@ -122,6 +122,8 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_t *nav = lv_obj_create(content);
     lv_obj_remove_style_all(nav);
     lv_obj_clear_flag(nav, LV_OBJ_FLAG_SCROLLABLE);
+    /* Category buttons span the full column width, so their focus halos need to draw outside it. */
+    lv_obj_add_flag(nav, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_set_size(nav, LV_DPX(240), LV_PCT(100));
     lv_obj_set_layout(nav, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(nav, LV_FLEX_FLOW_COLUMN);
@@ -135,22 +137,24 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_height(detail, LV_PCT(100));
     lv_obj_set_flex_grow(detail, 1);
     lv_obj_set_style_bg_color(detail, lv_color_hex(APP_COLOR_GLASS_BG), 0);
-    lv_obj_set_style_bg_opa(detail, LV_OPA_60, 0);
-    lv_obj_set_style_radius(detail, LV_DPX(26), 0);
+    lv_obj_set_style_bg_grad_color(detail, lv_color_hex(0x07101d), 0);
+    lv_obj_set_style_bg_grad_dir(detail, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_opa(detail, LV_OPA_70, 0);
+    lv_obj_set_style_radius(detail, LV_DPX(APP_RADIUS_CARD), 0);
     lv_obj_set_style_border_width(detail, LV_DPX(1), 0);
     lv_obj_set_style_border_color(detail, lv_color_white(), 0);
     lv_obj_set_style_border_opa(detail, LV_OPA_20, 0);
     lv_obj_set_style_shadow_color(detail, lv_color_black(), 0);
     lv_obj_set_style_shadow_opa(detail, LV_OPA_40, 0);
-    lv_obj_set_style_shadow_width(detail, LV_DPX(28), 0);
-    lv_obj_set_style_shadow_ofs_y(detail, LV_DPX(10), 0);
+    lv_obj_set_style_shadow_width(detail, LV_DPX(20), 0);
+    lv_obj_set_style_shadow_ofs_y(detail, LV_DPX(6), 0);
     fragment->detail = detail;
 
     for (int i = 0; i < SETTINGS_PANE_COUNT; i++) {
         lv_obj_t *btn = lv_btn_create(nav);
         lv_obj_set_width(btn, LV_PCT(100));
         lv_obj_set_height(btn, LV_DPX(52));
-        lv_obj_set_style_radius(btn, LV_DPX(16), 0);
+        lv_obj_set_style_radius(btn, LV_DPX(APP_RADIUS_BTN), 0);
         lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_gap(btn, LV_DPX(12), 0);

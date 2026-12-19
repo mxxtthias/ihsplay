@@ -251,7 +251,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_border_width(status_box, LV_DPX(1), 0);
     lv_obj_set_style_border_color(status_box, lv_color_white(), 0);
     lv_obj_set_style_border_opa(status_box, LV_OPA_10, 0);
-    lv_obj_set_style_radius(status_box, LV_DPX(18), 0);
+    lv_obj_set_style_radius(status_box, LV_DPX(APP_RADIUS_TILE), 0);
     lv_obj_set_style_pad_all(status_box, LV_DPX(14), 0);
 
     fragment->status = lv_label_create(status_box);

@@ -86,19 +86,29 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_outline_width(&styles->focused, LV_DPX(2));
     lv_style_set_outline_opa(&styles->focused, LV_OPA_90);
     lv_style_set_outline_color(&styles->focused, accent_color);
-    lv_style_set_outline_pad(&styles->focused, LV_DPX(4));
-    lv_style_set_radius(&styles->focused, LV_DPX(16));
+    lv_style_set_outline_pad(&styles->focused, LV_DPX(2));
+    lv_style_set_radius(&styles->focused, LV_DPX(APP_RADIUS_BTN));
 
     lv_style_init(&styles->label);
     lv_style_set_text_font(&styles->label, ui->font.body);
     lv_style_set_text_color(&styles->label, text_color);
 
-    /* Liquid Glass button: frosted translucent surface + crisp 1px specular white rim. */
+    /* Liquid Glass button: frosted translucent gradient (light caught at the top, deeper at the foot),
+     * a crisp 1px specular rim and a soft contact shadow. The centered flex layout keeps every
+     * plain text button centered on both axes. */
     lv_style_init(&styles->btn);
-    lv_style_set_pad_all(&styles->btn, LV_DPX(12));
-    lv_style_set_radius(&styles->btn, LV_DPX(18));
+    lv_style_set_pad_hor(&styles->btn, LV_DPX(14));
+    lv_style_set_pad_ver(&styles->btn, LV_DPX(6));
+    lv_style_set_layout(&styles->btn, LV_LAYOUT_FLEX);
+    lv_style_set_flex_flow(&styles->btn, LV_FLEX_FLOW_ROW);
+    lv_style_set_flex_main_place(&styles->btn, LV_FLEX_ALIGN_CENTER);
+    lv_style_set_flex_cross_place(&styles->btn, LV_FLEX_ALIGN_CENTER);
+    lv_style_set_flex_track_place(&styles->btn, LV_FLEX_ALIGN_CENTER);
+    lv_style_set_radius(&styles->btn, LV_DPX(APP_RADIUS_BTN));
     lv_style_set_bg_color(&styles->btn, lv_color_hex(APP_COLOR_GLASS_LIGHT));
-    lv_style_set_bg_opa(&styles->btn, LV_OPA_40);
+    lv_style_set_bg_grad_color(&styles->btn, lv_color_hex(APP_COLOR_GLASS_DEEP));
+    lv_style_set_bg_grad_dir(&styles->btn, LV_GRAD_DIR_VER);
+    lv_style_set_bg_opa(&styles->btn, LV_OPA_50);
     lv_style_set_border_width(&styles->btn, LV_DPX(1));
     lv_style_set_border_color(&styles->btn, lv_color_white());
     lv_style_set_border_opa(&styles->btn, LV_OPA_20);
@@ -108,15 +118,17 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_shadow_opa(&styles->btn, LV_OPA_30);
     lv_style_set_shadow_ofs_y(&styles->btn, LV_DPX(4));
 
-    /* SteamOS luminous focus state: brighter glass tint + cyan specular rim + outer halo. */
+    /* SteamOS luminous focus state: brighter accent glass with a sheen, cyan specular rim and outer halo. */
     lv_style_init(&styles->btn_focused);
     lv_style_set_bg_color(&styles->btn_focused, focus_color);
-    lv_style_set_bg_opa(&styles->btn_focused, LV_OPA_70);
+    lv_style_set_bg_grad_color(&styles->btn_focused, lv_color_hex(APP_COLOR_FOCUS_DEEP));
+    lv_style_set_bg_grad_dir(&styles->btn_focused, LV_GRAD_DIR_VER);
+    lv_style_set_bg_opa(&styles->btn_focused, LV_OPA_90);
     lv_style_set_border_color(&styles->btn_focused, lv_color_white());
     lv_style_set_border_opa(&styles->btn_focused, LV_OPA_60);
     lv_style_set_outline_width(&styles->btn_focused, LV_DPX(2));
     lv_style_set_outline_color(&styles->btn_focused, accent_color);
-    lv_style_set_outline_opa(&styles->btn_focused, LV_OPA_80);
+    lv_style_set_outline_opa(&styles->btn_focused, LV_OPA_90);
     lv_style_set_outline_pad(&styles->btn_focused, LV_DPX(2));
     lv_style_set_text_color(&styles->btn_focused, lv_color_white());
     lv_style_set_shadow_width(&styles->btn_focused, LV_DPX(24));
@@ -126,16 +138,20 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
 
     lv_style_init(&styles->btn_pressed);
     lv_style_set_bg_color(&styles->btn_pressed, lv_color_darken(focus_color, LV_OPA_20));
+    lv_style_set_bg_grad_color(&styles->btn_pressed, lv_color_hex(0x073f6e));
+    lv_style_set_bg_grad_dir(&styles->btn_pressed, LV_GRAD_DIR_VER);
     lv_style_set_bg_opa(&styles->btn_pressed, LV_OPA_90);
 
     lv_style_init(&styles->dropdown_list);
     lv_style_set_pad_ver(&styles->dropdown_list, LV_DPX(16));
     lv_style_set_pad_hor(&styles->dropdown_list, LV_DPX(14));
     lv_style_set_text_line_space(&styles->dropdown_list, LV_DPX(18));
-    lv_style_set_radius(&styles->dropdown_list, LV_DPX(18));
+    lv_style_set_radius(&styles->dropdown_list, LV_DPX(APP_RADIUS_TILE));
 
     lv_style_init(&styles->modal_bg);
-    lv_style_set_bg_color(&styles->modal_bg, lv_color_hex(APP_COLOR_BG_DEEP));
+    lv_style_set_bg_color(&styles->modal_bg, lv_color_hex(APP_COLOR_BG_PANEL));
+    lv_style_set_bg_grad_color(&styles->modal_bg, lv_color_hex(0x07101d));
+    lv_style_set_bg_grad_dir(&styles->modal_bg, LV_GRAD_DIR_VER);
     lv_style_set_bg_opa(&styles->modal_bg, LV_OPA_80);
     lv_style_set_border_width(&styles->modal_bg, LV_DPX(1));
     lv_style_set_border_color(&styles->modal_bg, lv_color_white());
@@ -144,7 +160,7 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_shadow_opa(&styles->modal_bg, LV_OPA_60);
     lv_style_set_shadow_width(&styles->modal_bg, LV_DPX(36));
     lv_style_set_shadow_ofs_y(&styles->modal_bg, LV_DPX(14));
-    lv_style_set_radius(&styles->modal_bg, LV_DPX(26));
+    lv_style_set_radius(&styles->modal_bg, LV_DPX(APP_RADIUS_CARD));
     lv_style_set_min_width(&styles->modal_bg, LV_DPX(480));
     lv_style_set_max_width(&styles->modal_bg, LV_DPX(640));
 
@@ -174,13 +190,15 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_init(&styles->msgbox_btns);
 
     lv_style_init(&styles->msgbox_btns_item);
-    lv_style_set_radius(&styles->msgbox_btns_item, LV_RADIUS_CIRCLE);
+    lv_style_set_radius(&styles->msgbox_btns_item, LV_DPX(APP_RADIUS_BTN));
     lv_style_set_text_font(&styles->msgbox_btns_item, ui->font.small);
     lv_style_set_text_color(&styles->msgbox_btns_item, accent_color);
 
     lv_style_init(&styles->msgbox_btns_item_focused);
     lv_style_set_bg_color(&styles->msgbox_btns_item_focused, focus_color);
-    lv_style_set_bg_opa(&styles->msgbox_btns_item_focused, LV_OPA_80);
+    lv_style_set_bg_grad_color(&styles->msgbox_btns_item_focused, lv_color_hex(APP_COLOR_FOCUS_DEEP));
+    lv_style_set_bg_grad_dir(&styles->msgbox_btns_item_focused, LV_GRAD_DIR_VER);
+    lv_style_set_bg_opa(&styles->msgbox_btns_item_focused, LV_OPA_90);
     lv_style_set_text_color(&styles->msgbox_btns_item_focused, lv_color_white());
 
     lv_style_init(&styles->msgbox_btns_item_pressed);
@@ -194,11 +212,13 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
 
     lv_style_init(&styles->win_btn);
     lv_style_set_text_font(&styles->win_btn, ui->iconfont.heading3);
-    lv_style_set_radius(&styles->win_btn, LV_RADIUS_CIRCLE);
+    lv_style_set_radius(&styles->win_btn, LV_DPX(APP_RADIUS_BTN));
     lv_style_set_min_height(&styles->win_btn, LV_DPX(40));
     lv_style_set_max_height(&styles->win_btn, LV_DPX(40));
     lv_style_set_bg_color(&styles->win_btn, lv_color_hex(APP_COLOR_GLASS_LIGHT));
-    lv_style_set_bg_opa(&styles->win_btn, LV_OPA_40);
+    lv_style_set_bg_grad_color(&styles->win_btn, lv_color_hex(APP_COLOR_GLASS_DEEP));
+    lv_style_set_bg_grad_dir(&styles->win_btn, LV_GRAD_DIR_VER);
+    lv_style_set_bg_opa(&styles->win_btn, LV_OPA_50);
     lv_style_set_border_width(&styles->win_btn, LV_DPX(1));
     lv_style_set_border_color(&styles->win_btn, lv_color_white());
     lv_style_set_border_opa(&styles->win_btn, LV_OPA_20);
@@ -208,12 +228,14 @@ void app_theme_init(lv_theme_t *theme, app_ui_t *ui) {
     lv_style_set_pad_hor(&styles->win_header, LV_DPX(32));
     lv_style_set_pad_top(&styles->win_header, LV_DPX(16));
     lv_style_set_pad_bottom(&styles->win_header, LV_DPX(12));
-    lv_style_set_bg_color(&styles->win_header, lv_color_hex(APP_COLOR_BG_DEEP));
-    lv_style_set_bg_opa(&styles->win_header, LV_OPA_60);
+    lv_style_set_bg_color(&styles->win_header, lv_color_hex(APP_COLOR_BG_PANEL));
+    lv_style_set_bg_grad_color(&styles->win_header, lv_color_hex(APP_COLOR_BG_DEEP));
+    lv_style_set_bg_grad_dir(&styles->win_header, LV_GRAD_DIR_VER);
+    lv_style_set_bg_opa(&styles->win_header, LV_OPA_70);
     lv_style_set_border_side(&styles->win_header, LV_BORDER_SIDE_BOTTOM);
     lv_style_set_border_width(&styles->win_header, LV_DPX(1));
     lv_style_set_border_color(&styles->win_header, lv_color_white());
-    lv_style_set_border_opa(&styles->win_header, LV_OPA_10);
+    lv_style_set_border_opa(&styles->win_header, LV_OPA_20);
 
     lv_style_init(&styles->win_content);
     lv_style_set_pad_hor(&styles->win_content, LV_DPX(32));
@@ -286,6 +308,8 @@ lv_obj_t *app_lv_win_create(lv_obj_t *parent) {
     lv_obj_t *win = lv_win_create(parent, app_win_header_size(theme));
     lv_obj_t *header = lv_win_get_header(win);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
+    /* Let button focus halos spill out of the header instead of being clipped at its edge. */
+    lv_obj_add_flag(header, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     lv_obj_set_style_pad_gap(header, LV_DPX(12), 0);
     return win;
 }
