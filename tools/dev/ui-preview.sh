@@ -12,6 +12,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$ROOT/build-preview}"
 OUT_DIR="${OUT_DIR:-$ROOT/ui-preview}"
+# CMake 4 refuses projects that still declare cmake_minimum_required < 3.5 (the inih dependency does).
+# The variable is inherited by the nested ExternalProject builds, so no submodule has to change.
+export CMAKE_POLICY_VERSION_MINIMUM="${CMAKE_POLICY_VERSION_MINIMUM:-3.5}"
+
 WIDTH="${WIDTH:-1920}"
 HEIGHT="${HEIGHT:-1080}"
 
