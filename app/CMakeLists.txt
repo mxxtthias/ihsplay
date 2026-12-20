@@ -3,6 +3,7 @@ add_executable(ihsplay
         app.c
         app_events.c
         app_gamepad.c
+        debug_preview.c
         )
 
 add_subdirectory(settings)

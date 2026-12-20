@@ -17,6 +17,13 @@
 /** Open the log. Messages logged before this are held back (up to 16 KiB) and written first. */
 void applog_open(void);
 
+/**
+ * Install handlers for SIGSEGV, SIGABRT, SIGBUS, SIGILL and SIGFPE that write "CRASH: signal ..." and, where the C
+ * library can, a stack trace to the log file before the app dies, so a crash leaves a trace instead of a log that just
+ * stops (the TV only shows the home screen). Call after applog_open.
+ */
+void applog_install_crash_handler(void);
+
 /** Flush and close. Messages logged afterwards go to PmLog only. */
 void applog_close(void);
 

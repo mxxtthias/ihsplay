@@ -19,6 +19,9 @@ typedef struct streaming_overlay_fragment_t {
     lv_obj_t *title_label;
     lv_obj_t *format_label;
     lv_obj_t *stats_label;
+    lv_obj_t *quality_dot;
+    lv_obj_t *quality_label;
+    lv_obj_t *bars[STREAM_HISTORY_MAX];
     lv_obj_t *resume_btn;
     lv_obj_t *quit_btn;
     lv_timer_t *timer;
@@ -90,6 +93,8 @@ static bool format_stats(streaming_overlay_fragment_t *fragment, char *out, size
 
 static void update_info(streaming_overlay_fragment_t *fragment);
 
+static void update_quality(streaming_overlay_fragment_t *fragment);
+
 const lv_fragment_class_t streaming_overlay_class = {
         .constructor_cb = constructor_cb,
         .destructor_cb = destructor_cb,
@@ -113,6 +118,73 @@ static bool format_stats(streaming_overlay_fragment_t *fragment, char *out, size
         return false;
     }
     return stream_manager_format_stats(fragment->app->stream_manager, out, size);
+}
+
+static uint32_t quality_color(uint8_t quality) {
+    switch (quality) {
+        case STREAM_QUALITY_GOOD:
+            return APP_COLOR_PLAY_HOVER;
+        case STREAM_QUALITY_FAIR:
+            return 0xf0b429;
+        case STREAM_QUALITY_POOR:
+            return 0xe5484d;
+        default:
+            return APP_COLOR_TEXT_MUTED;
+    }
+}
+
+static const char *quality_text(uint8_t quality) {
+    switch (quality) {
+        case STREAM_QUALITY_GOOD:
+            return "Good connection";
+        case STREAM_QUALITY_FAIR:
+            return "Fair connection";
+        case STREAM_QUALITY_POOR:
+            return "Poor connection";
+        default:
+            return "Measuring...";
+    }
+}
+
+static void update_quality(streaming_overlay_fragment_t *fragment) {
+    if (fragment->quality_dot == NULL || fragment->quality_label == NULL) {
+        return;
+    }
+    stream_manager_stats_t stats;
+    stream_quality_t quality = STREAM_QUALITY_UNKNOWN;
+    if (stream_manager_get_stats(fragment->app->stream_manager, &stats)) {
+        quality = stream_manager_quality_of(&stats);
+    }
+    lv_obj_set_style_bg_color(fragment->quality_dot, lv_color_hex(quality_color(quality)), 0);
+    lv_obj_set_style_text_color(fragment->quality_label, lv_color_hex(quality_color(quality)), 0);
+    lv_label_set_text_static(fragment->quality_label, quality_text(quality));
+
+    stream_manager_history_t history;
+    stream_manager_get_history(fragment->app->stream_manager, &history);
+    uint32_t peak = 1000;
+    for (uint32_t i = 0; i < history.count; i++) {
+        if (history.kbps[i] > peak) {
+            peak = history.kbps[i];
+        }
+    }
+    // Newest sample on the right: older bars shift left, unused ones on the left stay as faint stubs
+    uint32_t first_used = STREAM_HISTORY_MAX - history.count;
+    for (uint32_t i = 0; i < STREAM_HISTORY_MAX; i++) {
+        lv_obj_t *bar = fragment->bars[i];
+        if (bar == NULL) {
+            continue;
+        }
+        if (i < first_used) {
+            lv_obj_set_height(bar, LV_DPX(3));
+            lv_obj_set_style_bg_color(bar, lv_color_hex(APP_COLOR_GLASS_LIGHT), 0);
+            lv_obj_set_style_bg_opa(bar, LV_OPA_40, 0);
+            continue;
+        }
+        uint32_t k = i - first_used;
+        lv_obj_set_height(bar, LV_DPX(3 + (int) ((uint64_t) history.kbps[k] * 17 / peak)));
+        lv_obj_set_style_bg_color(bar, lv_color_hex(quality_color(history.quality[k])), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    }
 }
 
 static void update_info(streaming_overlay_fragment_t *fragment) {
@@ -142,6 +214,7 @@ static void update_info(streaming_overlay_fragment_t *fragment) {
     } else {
         lv_label_set_text_static(fragment->stats_label, "Waiting for the first statistics line...");
     }
+    update_quality(fragment);
 }
 
 static void stats_timer_cb(lv_timer_t *timer) {
@@ -172,8 +245,17 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_flex_align(info, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_row(info, LV_DPX(4), 0);
 
-    lv_obj_t *title = lv_label_create(info);
-    lv_obj_set_width(title, LV_PCT(100));
+    lv_obj_t *title_row = lv_obj_create(info);
+    lv_obj_remove_style_all(title_row);
+    lv_obj_clear_flag(title_row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(title_row, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_layout(title_row, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(title_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(title_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(title_row, LV_DPX(14), 0);
+
+    lv_obj_t *title = lv_label_create(title_row);
+    lv_obj_set_style_max_width(title, LV_PCT(62), 0);
     /* No LV_LABEL_LONG_DOT here: that mode edits the text buffer in place when the text doesn't fit, and at
      * creation time the parent column still has width 0, so it overwrote a read-only string literal and crashed
      * the app as soon as the overlay opened. Clip + a normal (copied) text is safe. */
@@ -181,6 +263,29 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_text_font(title, fragment->app->ui->font.heading2, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
     lv_label_set_text(title, "Stream info");
+
+    /* Connection quality: a colored dot and one word, from RTT, losses and dropped frames of the last sample. */
+    lv_obj_t *chip = lv_obj_create(title_row);
+    lv_obj_remove_style_all(chip);
+    lv_obj_clear_flag(chip, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(chip, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_layout(chip, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(chip, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(chip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(chip, LV_DPX(6), 0);
+    lv_obj_t *quality_dot = lv_obj_create(chip);
+    lv_obj_remove_style_all(quality_dot);
+    lv_obj_clear_flag(quality_dot, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(quality_dot, LV_DPX(10), LV_DPX(10));
+    lv_obj_set_style_radius(quality_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(quality_dot, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(quality_dot, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
+    lv_obj_t *quality_label = lv_label_create(chip);
+    lv_obj_set_style_text_font(quality_label, fragment->app->ui->font.small, 0);
+    lv_obj_set_style_text_color(quality_label, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
+    lv_label_set_text_static(quality_label, "...");
+    fragment->quality_dot = quality_dot;
+    fragment->quality_label = quality_label;
 
     /* Plain wrapping text instead of a fixed pill: a long "1920 x 1080 / HEVC / Opus" line can no longer
      * push past its column and run underneath the buttons. */
@@ -198,6 +303,28 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_text_color(stats, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
     lv_obj_set_style_text_line_space(stats, LV_DPX(4), 0);
     lv_label_set_text_static(stats, "Waiting for the first statistics line...");
+
+    /* Bitrate history, one bar per sample (about two minutes): its height is the bitrate, its color the quality
+     * of that moment. A dip or a red bar shows when and for how long the link had trouble. */
+    lv_obj_t *strip = lv_obj_create(info);
+    lv_obj_remove_style_all(strip);
+    lv_obj_clear_flag(strip, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(strip, LV_PCT(100), LV_DPX(20));
+    lv_obj_set_layout(strip, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(strip, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(strip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_column(strip, LV_DPX(3), 0);
+    for (int i = 0; i < STREAM_HISTORY_MAX; i++) {
+        lv_obj_t *bar = lv_obj_create(strip);
+        lv_obj_remove_style_all(bar);
+        lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(bar, LV_DPX(8), LV_DPX(3));
+        lv_obj_set_style_radius(bar, LV_DPX(1), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(APP_COLOR_GLASS_LIGHT), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_40, 0);
+        fragment->bars[i] = bar;
+    }
     fragment->title_label = title;
     fragment->format_label = format_label;
     fragment->stats_label = stats;

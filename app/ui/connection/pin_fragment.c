@@ -29,13 +29,22 @@ static void pin_ctor(lv_fragment_t *self, void *arg) {
     strncpy(fragment->pin, args->data, sizeof(fragment->pin) - 1);
 }
 
-/* Distance (px) from the middle of a glyph's drawn shape to the middle of its line box (positive = shape is lower). */
-static lv_coord_t pin_ink_offset_y(const lv_font_t *font, uint32_t letter) {
+/* Where a glyph's drawn shape starts and ends, measured down from the top of its line box. The box of a big font has
+ * lots of empty room above the digits and below the baseline, so centering boxes leaves what you SEE off-center. */
+static lv_coord_t glyph_ink_top(const lv_font_t *font, uint32_t letter) {
     lv_font_glyph_dsc_t g;
     if (font == NULL || !lv_font_get_glyph_dsc(font, &g, letter, 0)) {
         return 0;
     }
-    return (lv_coord_t) ((lv_font_get_line_height(font) - 2 * font->base_line - 2 * g.ofs_y - g.box_h) / 2);
+    return (lv_coord_t) (lv_font_get_line_height(font) - font->base_line - g.ofs_y - g.box_h);
+}
+
+static lv_coord_t glyph_ink_bottom(const lv_font_t *font, uint32_t letter) {
+    lv_font_glyph_dsc_t g;
+    if (font == NULL || !lv_font_get_glyph_dsc(font, &g, letter, 0)) {
+        return lv_font_get_line_height(font);
+    }
+    return (lv_coord_t) (lv_font_get_line_height(font) - font->base_line - g.ofs_y);
 }
 
 static lv_obj_t *pin_create_obj(lv_fragment_t *self, lv_obj_t *container) {
@@ -84,18 +93,19 @@ static lv_obj_t *pin_create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(hint, "Input PIN above on the computer to pair with this device");
 
-    /* Fonts put their glyphs a little high or low inside the line box: shift each label so what you SEE is
-     * centered, not the invisible box around it. */
-    lv_obj_set_style_translate_y(digits, -pin_ink_offset_y(fonts->huge, '0'), 0);
-    lv_obj_set_style_translate_y(hint, -(pin_ink_offset_y(fonts->body, 'H') + pin_ink_offset_y(fonts->body, 'x')) / 2, 0);
-
-    /* Center the block on the REAL screen, not just on the area under the title bar: measure both and shift. */
+    /* Center what is DRAWN (top of the digits to the bottom of the hint) on the real screen, not the boxes around it and
+     * not just the area under the title bar: measure where the ink lands and shift the whole block by the difference. */
     lv_obj_update_layout(container);
-    lv_area_t area;
-    lv_obj_get_content_coords(container, &area);
+    lv_obj_t *first_digit = lv_obj_get_child(digits, 0);
+    lv_area_t digit_area, hint_area, content_area;
+    lv_obj_get_coords(first_digit != NULL ? first_digit : digits, &digit_area);
+    lv_obj_get_coords(hint, &hint_area);
+    lv_obj_get_content_coords(container, &content_area);
+    lv_coord_t ink_top = digit_area.y1 + glyph_ink_top(fonts->huge, '0');
+    lv_coord_t ink_bottom = hint_area.y1 + glyph_ink_bottom(fonts->body, 'p');
     lv_disp_t *disp = lv_disp_get_default();
-    lv_coord_t dx = (lv_coord_t) (lv_disp_get_hor_res(disp) / 2 - (area.x1 + area.x2) / 2);
-    lv_coord_t dy = (lv_coord_t) (lv_disp_get_ver_res(disp) / 2 - (area.y1 + area.y2) / 2);
+    lv_coord_t dx = (lv_coord_t) (lv_disp_get_hor_res(disp) / 2 - (content_area.x1 + content_area.x2) / 2);
+    lv_coord_t dy = (lv_coord_t) (lv_disp_get_ver_res(disp) / 2 - (ink_top + ink_bottom) / 2);
     lv_obj_set_style_translate_x(column, dx, 0);
     lv_obj_set_style_translate_y(column, dy, 0);
     return obj;
@@ -103,5 +113,7 @@ static lv_obj_t *pin_create_obj(lv_fragment_t *self, lv_obj_t *container) {
 
 static void pin_obj_created(lv_fragment_t *self, lv_obj_t *obj) {
     lv_fragment_t *parent = lv_fragment_get_parent(self);
-    connection_fragment_set_title(parent, "Pairing");
+    if (parent != NULL) {
+        connection_fragment_set_title(parent, "Pairing");
+    }
 }

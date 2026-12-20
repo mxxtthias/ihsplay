@@ -1,6 +1,9 @@
 #pragma once
 
 #include <stddef.h>
+#include <stdint.h>
+
+#include "config.h"
 
 #include "ihslib.h"
 #include "stream_media.h"
@@ -85,7 +88,38 @@ typedef struct stream_manager_stats_t {
     double rtt_ms;
     uint32_t rexmit;
     uint32_t gave_up;
+    /** Video packets lost / retransmissions abandoned since the previous sample (the fields above are totals). */
+    uint32_t lost_delta;
+    uint32_t gave_up_delta;
 } stream_manager_stats_t;
+
+typedef enum stream_quality_t {
+    STREAM_QUALITY_UNKNOWN = 0,
+    STREAM_QUALITY_GOOD,
+    STREAM_QUALITY_FAIR,
+    STREAM_QUALITY_POOR,
+} stream_quality_t;
+
+/** How healthy the link looks from one stats sample: RTT, packets lost and frames dropped since the last sample. */
+stream_quality_t stream_manager_quality_of(const stream_manager_stats_t *stats);
+
+#define STREAM_HISTORY_MAX 24
+
+/** The last stats samples, oldest first, one every few seconds (24 samples is about two minutes). */
+typedef struct stream_manager_history_t {
+    uint32_t count;
+    uint32_t kbps[STREAM_HISTORY_MAX];
+    uint16_t rtt_ms[STREAM_HISTORY_MAX];
+    uint8_t quality[STREAM_HISTORY_MAX]; /* stream_quality_t */
+} stream_manager_history_t;
+
+void stream_manager_get_history(const stream_manager_t *manager, stream_manager_history_t *history);
+
+#if IHSPLAY_IS_DEBUG
+/** Debug builds only: fake stats and history for the UI preview, so the overlay can be shown without a stream. */
+void stream_manager_debug_set_stats(stream_manager_t *manager, const stream_manager_stats_t *stats,
+                                    const stream_manager_history_t *history);
+#endif
 
 /** Latest STATS snapshot (fps, bitrate, losses, RTT) of the active or last stream. */
 bool stream_manager_get_stats(const stream_manager_t *manager, stream_manager_stats_t *stats);

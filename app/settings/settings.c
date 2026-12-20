@@ -22,11 +22,45 @@
 
 #define STREAMING_CONF_FILE "streaming.conf"
 
+int app_settings_bitrate_for_host(const app_settings_t *settings, uint64_t host_id) {
+    if (host_id != 0) {
+        for (int i = 0; i < settings->host_bitrate_count; i++) {
+            if (settings->host_bitrates[i].host_id == host_id) {
+                return settings->host_bitrates[i].kbps;
+            }
+        }
+    }
+    return settings->bitrate_kbps;
+}
+
+void app_settings_set_bitrate_for_host(app_settings_t *settings, uint64_t host_id, int kbps) {
+    if (host_id == 0) {
+        settings->bitrate_kbps = kbps;
+        return;
+    }
+    const int capacity = (int) (sizeof(settings->host_bitrates) / sizeof(settings->host_bitrates[0]));
+    for (int i = 0; i < settings->host_bitrate_count; i++) {
+        if (settings->host_bitrates[i].host_id == host_id) {
+            settings->host_bitrates[i].kbps = kbps;
+            return;
+        }
+    }
+    if (settings->host_bitrate_count == capacity) {
+        // Full: the oldest entry makes room
+        memmove(&settings->host_bitrates[0], &settings->host_bitrates[1],
+                (capacity - 1) * sizeof(settings->host_bitrates[0]));
+        settings->host_bitrate_count--;
+    }
+    settings->host_bitrates[settings->host_bitrate_count].host_id = host_id;
+    settings->host_bitrates[settings->host_bitrate_count].kbps = kbps;
+    settings->host_bitrate_count++;
+}
+
 bool app_settings_bitrate_valid(int kbps) {
     return kbps == -1 || kbps == -2 || (kbps >= 1000 && kbps <= 100000);
 }
 
-/* Lines: "bitrate_kbps=<n>", "keep_playing=<0|1>", "enable_input=<0|1>" and "relmouse=<0|1>".
+/* Lines: "host_bitrate=<host id>:<n>" (one per computer with its own bitrate), "bitrate_kbps=<n>", "keep_playing=<0|1>", "enable_input=<0|1>" and "relmouse=<0|1>".
  * What is missing or isn't valid keeps its default. */
 static void streaming_load(app_settings_t *settings) {
     char path[1024] = "";
@@ -37,7 +71,12 @@ static void streaming_load(app_settings_t *settings) {
     char line[128];
     while (fgets(line, sizeof(line), file) != NULL) {
         int value;
-        if (sscanf(line, "bitrate_kbps=%d", &value) == 1) {
+        unsigned long long host_id;
+        if (sscanf(line, "host_bitrate=%llu:%d", &host_id, &value) == 2) {
+            if (app_settings_bitrate_valid(value)) {
+                app_settings_set_bitrate_for_host(settings, (uint64_t) host_id, value);
+            }
+        } else if (sscanf(line, "bitrate_kbps=%d", &value) == 1) {
             if (app_settings_bitrate_valid(value)) {
                 settings->bitrate_kbps = value;
             }
@@ -63,6 +102,10 @@ void app_settings_save_streaming(const app_settings_t *settings) {
     fprintf(file, "bitrate_kbps=%d\nkeep_playing=%d\nenable_input=%d\nrelmouse=%d\n",
             settings->bitrate_kbps, settings->keep_playing_after_loss ? 1 : 0,
             settings->enable_input ? 1 : 0, settings->relmouse ? 1 : 0);
+    for (int i = 0; i < settings->host_bitrate_count; i++) {
+        fprintf(file, "host_bitrate=%llu:%d\n", (unsigned long long) settings->host_bitrates[i].host_id,
+                settings->host_bitrates[i].kbps);
+    }
     fclose(file);
     commons_log_info("Settings", "Saved the streaming settings to %s", path);
 }

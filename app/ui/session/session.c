@@ -24,7 +24,21 @@ typedef struct reconnect_data_t {
     app_t *app;
     IHS_HostInfo host;
     bool used; // a second click before the dialog closes must not push a second connection
+    /* Automatic reconnection after a dropped connection: counts down in the dialog and then reconnects. */
+    lv_obj_t *msgbox;
+    lv_timer_t *timer;
+    int remaining;
+    char base_text[384];
 } reconnect_data_t;
+
+/* A dropped connection (host silent) is retried by itself up to this many times in a row. The count starts over once a
+ * stream has lasted AUTO_RECONNECT_STABLE_MS, so a connection that keeps failing doesn't loop forever. */
+#define AUTO_RECONNECT_MAX 3
+#define AUTO_RECONNECT_DELAY_S 5
+#define AUTO_RECONNECT_STABLE_MS 60000
+
+static int auto_reconnect_attempts = 0;
+static uint32_t stream_connected_ticks = 0;
 
 typedef struct session_fragment_t {
     lv_fragment_t base;
@@ -111,6 +125,10 @@ static void start_retry_cb(lv_timer_t *timer);
 
 static void disconnected_dialog_free_cb(lv_event_t *e);
 
+static void update_reconnect_countdown(reconnect_data_t *reconnect);
+
+static void auto_reconnect_timer_cb(lv_timer_t *timer);
+
 static void screen_clicked_cb(lv_event_t *e);
 
 static void set_overlay_visible(session_fragment_t *fragment, bool visible);
@@ -135,7 +153,7 @@ static void constructor(lv_fragment_t *self, void *args) {
 
     /* Docked bar: spans the full width and sits flush on the bottom edge, like the Steam client's bottom bar.
      * Square outer corners, one thin accent line on top, no floating shadow. */
-    lv_coord_t overlay_height = LV_DPX(144);
+    lv_coord_t overlay_height = LV_DPX(164);
 
     lv_style_init(&fragment->styles.overlay);
     lv_style_set_border_side(&fragment->styles.overlay, LV_BORDER_SIDE_TOP);
@@ -214,6 +232,10 @@ static void obj_created(lv_fragment_t *self, lv_obj_t *obj) {
 
     stream_manager_t *stream_manager = fragment->app->stream_manager;
     stream_manager_register_listener(stream_manager, &stream_manager_listener, fragment);
+    if (fragment->args.host.clientId != 0) {
+        // The bitrate remembered for this computer is read when the session is configured
+        fragment->app->settings->selected_host_id = fragment->args.host.clientId;
+    }
     if (fragment->args.session.sessionKeyLen > 0) {
         if (!stream_manager_start_session(stream_manager, &fragment->args.session)) {
             // The previous session is still shutting down (Reconnect right after a drop). Try again shortly.
@@ -282,6 +304,7 @@ static bool event_cb(lv_fragment_t *self, int code, void *userdata) {
 static void session_connected_main(const IHS_SessionInfo *info, void *context) {
     LV_UNUSED(info);
     session_fragment_t *fragment = (session_fragment_t *) context;
+    stream_connected_ticks = SDL_GetTicks();
 
     if (fragment->overlay != NULL) {
         lv_fragment_manager_remove(fragment->base.child_manager, fragment->overlay);
@@ -296,27 +319,45 @@ static void session_disconnected_main(const IHS_SessionInfo *info, bool requeste
     if (!requested) {
         static const char *btn_txts_ok[] = {"OK", ""};
         static const char *btn_txts_reconnect[] = {"Reconnect", "Close", ""};
-        char text[640];
+        static const char *btn_txts_auto[] = {"Reconnect now", "Cancel", ""};
         const char *host_name = fragment->args.host.hostname;
+        // A session without a key (debug builds only) has nothing to reconnect to
+        bool can_reconnect = fragment->args.session.sessionKeyLen > 0;
+        if (timed_out && stream_connected_ticks != 0 &&
+            (uint32_t) (SDL_GetTicks() - stream_connected_ticks) > AUTO_RECONNECT_STABLE_MS) {
+            auto_reconnect_attempts = 0;
+        }
+        bool auto_reconnect = timed_out && can_reconnect && auto_reconnect_attempts < AUTO_RECONNECT_MAX;
+
+        char title[160];
+        char text[384];
         if (timed_out) {
-            snprintf(text, sizeof(text), "Lost the connection to %s: it stopped responding. Check the Wi-Fi.",
-                     host_name);
+            snprintf(title, sizeof(title), "Lost the connection to %s", host_name);
+            snprintf(text, sizeof(text), "The PC stopped responding. This is usually the Wi-Fi dropping, the PC going to "
+                                         "sleep or Steam closing.");
         } else {
             // ihslib also ends the session itself (decoder error, data channel failure), and the app can't tell that
             // from the host closing it, so a generic message covers both.
-            snprintf(text, sizeof(text), "The stream with %s ended (the host closed it, or an error on this TV).",
-                     host_name);
+            snprintf(title, sizeof(title), "The stream with %s ended", host_name);
+            snprintf(text, sizeof(text), "The PC may have closed it (a game or Steam quit), or something failed on this "
+                                         "TV. Reconnect to continue.");
         }
-        // A session without a key (debug builds only) has nothing to reconnect to
-        bool can_reconnect = fragment->args.session.sessionKeyLen > 0;
-        lv_obj_t *mbox = lv_msgbox_create(NULL, NULL, text, can_reconnect ? btn_txts_reconnect : btn_txts_ok, false);
-        msgbox_fix_sizes(mbox, can_reconnect ? btn_txts_reconnect : btn_txts_ok);
+        const char **btns = auto_reconnect ? btn_txts_auto : (can_reconnect ? btn_txts_reconnect : btn_txts_ok);
+        lv_obj_t *mbox = lv_msgbox_create(NULL, title, text, btns, false);
+        msgbox_fix_sizes(mbox, btns);
         reconnect_data_t *reconnect = NULL;
         if (can_reconnect) {
             // The session fragment is popped right below, so the dialog keeps its own copy of the host.
             reconnect = calloc(1, sizeof(reconnect_data_t));
             reconnect->app = fragment->app;
             reconnect->host = fragment->args.host;
+            reconnect->msgbox = mbox;
+            if (auto_reconnect) {
+                snprintf(reconnect->base_text, sizeof(reconnect->base_text), "%s", text);
+                reconnect->remaining = AUTO_RECONNECT_DELAY_S;
+                update_reconnect_countdown(reconnect);
+                reconnect->timer = lv_timer_create(auto_reconnect_timer_cb, 1000, reconnect);
+            }
             lv_obj_add_event_cb(mbox, disconnected_dialog_free_cb, LV_EVENT_DELETE, reconnect);
         }
         lv_obj_add_event_cb(mbox, disconnected_dialog_cb, LV_EVENT_VALUE_CHANGED, reconnect);
@@ -410,18 +451,48 @@ static void session_cursor_image(IHS_Session *session, const IHS_StreamInputCurs
     }
 }
 
+/* Go through the same path as picking the host in the launcher: it asks the host for a fresh session, so a host that is
+ * still unreachable ends in the usual connection error page (which has its own Try again). */
+static void reconnect_now(reconnect_data_t *reconnect) {
+    if (reconnect->used) {
+        return;
+    }
+    reconnect->used = true;
+    IHS_HostInfo *host = calloc(1, sizeof(IHS_HostInfo));
+    *host = reconnect->host;
+    app_ui_push_fragment(reconnect->app->ui, &connection_fragment_class, host);
+}
+
 static void disconnected_dialog_cb(lv_event_t *e) {
     lv_obj_t *msgbox = lv_event_get_current_target(e);
     reconnect_data_t *reconnect = lv_event_get_user_data(e);
-    // Button 0 is "Reconnect". Go through the same path as picking the host in the launcher: it asks the host for a
-    // fresh session, so a host that is still unreachable ends in the usual connection error page.
-    if (reconnect != NULL && !reconnect->used && lv_msgbox_get_active_btn(msgbox) == 0) {
-        reconnect->used = true;
-        IHS_HostInfo *host = calloc(1, sizeof(IHS_HostInfo));
-        *host = reconnect->host;
-        app_ui_push_fragment(reconnect->app->ui, &connection_fragment_class, host);
+    // Button 0 is "Reconnect" ("Reconnect now" while the countdown runs); anything else just closes the dialog.
+    if (reconnect != NULL && lv_msgbox_get_active_btn(msgbox) == 0) {
+        reconnect_now(reconnect);
     }
     lv_msgbox_close_async(msgbox);
+}
+
+static void update_reconnect_countdown(reconnect_data_t *reconnect) {
+    lv_obj_t *text = lv_msgbox_get_text(reconnect->msgbox);
+    if (text != NULL) {
+        lv_label_set_text_fmt(text, "%s\n\nReconnecting in %d s...", reconnect->base_text, reconnect->remaining);
+    }
+}
+
+static void auto_reconnect_timer_cb(lv_timer_t *timer) {
+    reconnect_data_t *reconnect = timer->user_data;
+    if (--reconnect->remaining > 0) {
+        update_reconnect_countdown(reconnect);
+        return;
+    }
+    // Done counting: connect, close the dialog, and stop this timer (the dialog's delete callback would too).
+    lv_timer_del(timer);
+    reconnect->timer = NULL;
+    auto_reconnect_attempts++;
+    commons_log_info("Session", "Automatic reconnect, attempt %d of %d", auto_reconnect_attempts, AUTO_RECONNECT_MAX);
+    reconnect_now(reconnect);
+    lv_msgbox_close_async(reconnect->msgbox);
 }
 
 static void start_retry_cb(lv_timer_t *timer) {
@@ -446,7 +517,11 @@ static void start_retry_cb(lv_timer_t *timer) {
 }
 
 static void disconnected_dialog_free_cb(lv_event_t *e) {
-    free(lv_event_get_user_data(e));
+    reconnect_data_t *reconnect = lv_event_get_user_data(e);
+    if (reconnect->timer != NULL) {
+        lv_timer_del(reconnect->timer);
+    }
+    free(reconnect);
 }
 
 static void screen_clicked_cb(lv_event_t *e) {

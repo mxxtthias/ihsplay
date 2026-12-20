@@ -83,6 +83,32 @@ static void conn_obj_will_del(lv_fragment_t *self, lv_obj_t *obj) {
     host_manager_unregister_listener(hosts_manager, &conn_host_listener);
 }
 
+typedef struct retry_data_t {
+    app_t *app;
+    lv_fragment_t *fragment;
+    IHS_HostInfo host;
+} retry_data_t;
+
+/* Runs after the click that asked for it: the old page (and the button that was clicked) is deleted here, which is
+ * not safe to do from inside that button's own event. */
+static void retry_async_cb(void *arg) {
+    retry_data_t *data = arg;
+    IHS_HostInfo *host = calloc(1, sizeof(IHS_HostInfo));
+    *host = data->host;
+    app_ui_push_fragment(data->app->ui, &connection_fragment_class, host);
+    app_ui_remove_fragment(data->app->ui, data->fragment);
+    free(data);
+}
+
+void connection_fragment_retry(lv_fragment_t *self) {
+    connection_fragment_t *fragment = (connection_fragment_t *) self;
+    retry_data_t *data = calloc(1, sizeof(retry_data_t));
+    data->app = fragment->app;
+    data->fragment = self;
+    data->host = fragment->host;
+    lv_async_call(retry_async_cb, data);
+}
+
 void connection_fragment_set_title(lv_fragment_t *self, const char *title) {
     connection_fragment_t *fragment = (connection_fragment_t *) self;
     lv_label_set_text(fragment->title, title);
@@ -105,6 +131,7 @@ static void session_start_failed(const IHS_HostInfo *host, IHS_StreamingResult r
     } else {
         conn_error_fragment_data data = {
                 .message = streaming_result_str(result),
+                .hint = streaming_result_hint(result),
         };
         conn_show_page(fragment, &conn_error_fragment_class, &data);
     }
@@ -125,6 +152,7 @@ static void authorization_failed(const IHS_HostInfo *host, IHS_AuthorizationResu
     connection_fragment_t *fragment = (connection_fragment_t *) context;
     conn_error_fragment_data data = {
             .message = authorization_result_str(result),
+            .hint = authorization_result_hint(result),
     };
     conn_show_page(fragment, &conn_error_fragment_class, &data);
 }

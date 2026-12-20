@@ -33,6 +33,7 @@ struct stream_manager_t {
     uint32_t stats_prev_ticks;
     /* Latest STATS values for the UI, kept when the stream ends so a disconnect dialog can show them */
     stream_manager_stats_t last_stats;
+    stream_manager_history_t history;
     int back_counter;
     bool overlay_opened;
     uint32_t overlay_opened_ticks;

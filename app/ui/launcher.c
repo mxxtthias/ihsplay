@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdio.h>
 #include "app.h"
 #include "app_ui.h"
 #include "config.h"
@@ -439,10 +440,16 @@ static void launcher_quit(lv_event_t *e) {
 
 static void hosts_update(launcher_fragment *fragment) {
     const IHS_HostInfo *host = get_selected_host(fragment);
+    app_settings_t *settings = fragment->app->settings;
     if (host != NULL) {
         launch_option_set_text(fragment->selected_host, host->hostname);
+        // The bitrate setting applies to this computer
+        settings->selected_host_id = host->clientId;
+        snprintf(settings->selected_host_name, sizeof(settings->selected_host_name), "%s", host->hostname);
     } else {
         launch_option_set_text(fragment->selected_host, "Select computer...");
+        settings->selected_host_id = 0;
+        settings->selected_host_name[0] = '\0';
     }
 }
 

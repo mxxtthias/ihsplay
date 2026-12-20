@@ -6,6 +6,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <unistd.h>
+#if defined(__GLIBC__) && defined(__has_include)
+#if __has_include(<execinfo.h>)
+#include <execinfo.h>
+#define APPLOG_HAVE_BACKTRACE 1
+#endif
+#endif
 #include <time.h>
 
 #include <SDL.h>
@@ -527,4 +535,66 @@ const char *applog_debug_marker_path(void) {
 
 bool applog_is_debug(void) {
     return file_level == COMMONS_LOG_LEVEL_DEBUG;
+}
+
+/* ---- Crash trace. Everything here runs in a signal handler: only write() and a small stack buffer, except the
+ * flush of the log file and backtrace(), which are not strictly safe but are the best that can be done when the
+ * process is about to die anyway. alarm() makes sure the process still ends if one of them hangs. */
+static volatile sig_atomic_t crash_in_progress = 0;
+
+static void crash_write(int fd, const char *text) {
+    size_t len = strlen(text);
+    while (len > 0) {
+        ssize_t n = write(fd, text, len);
+        if (n <= 0) {
+            return;
+        }
+        text += n;
+        len -= (size_t) n;
+    }
+}
+
+static void crash_handler(int sig) {
+    if (crash_in_progress) {
+        _exit(128 + sig);
+    }
+    crash_in_progress = 1;
+    alarm(3);
+    int fd = -1;
+    if (file != NULL) {
+        fflush(file);
+        fd = fileno(file);
+    }
+    if (fd >= 0) {
+        const char *name = sig == SIGSEGV ? "SIGSEGV (invalid memory access)" :
+                           sig == SIGABRT ? "SIGABRT (abort or failed assertion)" :
+                           sig == SIGBUS ? "SIGBUS (bad memory access)" :
+                           sig == SIGILL ? "SIGILL (illegal instruction)" :
+                           sig == SIGFPE ? "SIGFPE (arithmetic error)" : "signal";
+        crash_write(fd, "\n!!! CRASH: the app received ");
+        crash_write(fd, name);
+        crash_write(fd, ". Stack trace, newest call first:\n");
+#ifdef APPLOG_HAVE_BACKTRACE
+        void *frames[32];
+        int count = backtrace(frames, 32);
+        backtrace_symbols_fd(frames, count, fd);
+#else
+        crash_write(fd, "(no stack trace available on this platform)\n");
+#endif
+        crash_write(fd, "!!! end of crash trace\n");
+    }
+    // Back to the default action: the process ends the way it would have without this handler
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+void applog_install_crash_handler(void) {
+    static const int signals[] = {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE};
+    struct sigaction action;
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = crash_handler;
+    sigemptyset(&action.sa_mask);
+    for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
+        sigaction(signals[i], &action, NULL);
+    }
 }

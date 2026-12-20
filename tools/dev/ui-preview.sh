@@ -60,6 +60,27 @@ run_session() {
     key Up; key Up; key Up; key Up          # up to the X button
     shot 07-settings-close-focused
     kill "$app" 2>/dev/null || true
+
+    # Screens that normally need a PC: debug builds can open them with sample data (IHSPLAY_PREVIEW, see
+    # app/debug_preview.h). Each one runs in its own app instance.
+    preview() {
+        local mode="$1" name="$2"
+        shift 2
+        IHSPLAY_PREVIEW="$mode" ./ihsplay >"$OUT_DIR/app-$mode.log" 2>&1 &
+        local pid=$!
+        sleep 4
+        for k in "$@"; do key "$k"; done
+        shot "$name"
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    }
+    preview connecting 10-connecting
+    preview overlay 11-overlay-good
+    preview overlay-fair 12-overlay-fair
+    preview overlay-poor 13-overlay-poor
+    preview overlay 14-disconnect-dialog Right Return
+    preview pin 15-pairing-pin
+    preview error 16-connection-error
 }
 
 if [ "${1:-}" = "--session" ]; then

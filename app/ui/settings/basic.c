@@ -72,9 +72,14 @@ static int bitrate_index(int kbps) {
     return best;
 }
 
+/* The bitrate being edited: the one of the computer picked in the launcher (or the general one if none is). */
+static int current_bitrate(const app_settings_t *settings) {
+    return app_settings_bitrate_for_host(settings, settings->selected_host_id);
+}
+
 static void update_labels(basic_fragment *fragment) {
     const app_settings_t *settings = fragment->app->settings;
-    settings_kv_row_set_value(fragment->rows[ROW_BITRATE], bitrate_choices[bitrate_index(settings->bitrate_kbps)].name);
+    settings_kv_row_set_value(fragment->rows[ROW_BITRATE], bitrate_choices[bitrate_index(current_bitrate(settings))].name);
     settings_kv_row_set_value(fragment->rows[ROW_KEEP_PLAYING],
                               settings->keep_playing_after_loss ? "Keep playing" : "Freeze");
 }
@@ -87,8 +92,8 @@ static void set_status(basic_fragment *fragment, const char *text) {
 
 static void change_bitrate(basic_fragment *fragment, int step) {
     app_settings_t *settings = fragment->app->settings;
-    int index = (bitrate_index(settings->bitrate_kbps) + step + BITRATE_CHOICE_COUNT) % BITRATE_CHOICE_COUNT;
-    settings->bitrate_kbps = bitrate_choices[index].kbps;
+    int index = (bitrate_index(current_bitrate(settings)) + step + BITRATE_CHOICE_COUNT) % BITRATE_CHOICE_COUNT;
+    app_settings_set_bitrate_for_host(settings, settings->selected_host_id, bitrate_choices[index].kbps);
 }
 
 static void change_keep_playing(basic_fragment *fragment) {
@@ -121,10 +126,10 @@ static void speed_poll(lv_timer_t *timer) {
         char server[128];
         double mbps = speedtest_result(server, sizeof(server));
         app_settings_t *settings = fragment->app->settings;
-        settings->bitrate_kbps = speedtest_recommend_bitrate_kbps(mbps);
+        app_settings_set_bitrate_for_host(settings, settings->selected_host_id, speedtest_recommend_bitrate_kbps(mbps));
         app_settings_save_streaming(settings);
         update_labels(fragment);
-        if (settings->bitrate_kbps == -2) {
+        if (current_bitrate(settings) == -2) {
             snprintf(text, sizeof(text), "The TV downloaded at %.0f Mbps (from %s). Bitrate set to Adaptive: the line "
                                          "can carry more, but Adaptive lets Steam reach up to 30 Mbps and lower the rate "
                                          "when packets are lost. This measures the internet connection, not the link "
@@ -135,7 +140,7 @@ static void speed_poll(lv_timer_t *timer) {
                                          "that, up to 20 Mbps fixed. This measures the internet connection, not the link "
                                          "between the TV and the PC: if the picture still breaks up, choose Adaptive or "
                                          "a lower value.",
-                     mbps, server, bitrate_choices[bitrate_index(settings->bitrate_kbps)].name);
+                     mbps, server, bitrate_choices[bitrate_index(current_bitrate(settings))].name);
         }
         set_status(fragment, text);
     } else if (state == SPEEDTEST_FAILED) {
@@ -237,7 +242,12 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_text_color(title, lv_color_hex(APP_COLOR_ACCENT), 0);
     lv_label_set_text_static(title, "Streaming");
 
-    fragment->rows[ROW_BITRATE] = settings_kv_row_create(list, "Bitrate", "");
+    const app_settings_t *current = fragment->app->settings;
+    char bitrate_label[96] = "Bitrate";
+    if (current->selected_host_name[0] != '\0') {
+        snprintf(bitrate_label, sizeof(bitrate_label), "Bitrate for %s", current->selected_host_name);
+    }
+    fragment->rows[ROW_BITRATE] = settings_kv_row_create(list, bitrate_label, "");
     fragment->rows[ROW_KEEP_PLAYING] = settings_kv_row_create(list, "After packet loss", "");
     fragment->rows[ROW_SPEED_TEST] = settings_kv_row_create(list, "Connection speed test", "Run test");
     update_labels(fragment);
@@ -259,9 +269,10 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_label_set_long_mode(fragment->status, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(fragment->status, fragment->app->ui->font.small, 0);
     lv_obj_set_style_text_color(fragment->status, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
-    lv_label_set_text(fragment->status, "Changes apply the next time you start streaming. A lower bitrate is more "
-                                        "stable on Wi-Fi; a higher one looks sharper but needs a clean connection. "
-                                        "If the picture breaks up or the stream ends, try a lower value.");
+    lv_label_set_text(fragment->status, "Changes apply the next time you start streaming. The bitrate is remembered "
+                                        "for each computer. A lower bitrate is more stable on Wi-Fi; a higher one looks "
+                                        "sharper but needs a clean connection. If the picture breaks up or the stream "
+                                        "ends, try a lower value.");
     return list;
 }
 

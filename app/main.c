@@ -21,6 +21,7 @@
 #include "logging_ext_lvgl.h"
 #include "os_info.h"
 #include "util/applog.h"
+#include "debug_preview.h"
 #include "util/input_stats.h"
 
 #if IHSPLAY_FEATURE_LIBCEC
@@ -42,6 +43,7 @@ int main(int argc, char *argv[]) {
     app_preinit(argc, argv);
     SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_HAPTIC);
     applog_open();
+    applog_install_crash_handler();
     commons_log_info("APP", "IHSplay %s (%s), built %s %s", IHSPLAY_VERSION_STRING, IHSPLAY_GIT_COMMIT, __DATE__,
                      __TIME__);
 
@@ -99,6 +101,7 @@ int main(int argc, char *argv[]) {
 
     app = app_create(&settings, disp);
     app->os_info = os_info;
+    debug_preview_run(app);
 
 #if IHSPLAY_FEATURE_LIBCEC
     cec_sdl_ctx_t cec;

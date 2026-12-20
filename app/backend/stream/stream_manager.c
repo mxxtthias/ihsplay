@@ -65,6 +65,8 @@ static void grab_mouse(stream_manager_t *manager, bool grab);
 
 static void log_stats(stream_manager_t *manager);
 
+static void history_push(stream_manager_t *manager, const stream_manager_stats_t *stats);
+
 static void stats_timer_cb(lv_timer_t *timer);
 
 typedef struct destroy_context_t {
@@ -343,6 +345,50 @@ bool stream_manager_get_info(const stream_manager_t *manager, stream_media_info_
     return true;
 }
 
+stream_quality_t stream_manager_quality_of(const stream_manager_stats_t *stats) {
+    if (stats == NULL || !stats->valid) {
+        return STREAM_QUALITY_UNKNOWN;
+    }
+    // Poor: the picture is probably breaking up. Fair: small hiccups. Everything is judged on what happened in the last
+    // sample, not on the totals since the start, so a link that recovered goes back to Good.
+    if (stats->gave_up_delta > 0 || stats->lost_delta >= 30 || stats->dropped >= 10 || stats->rtt_ms >= 80.0) {
+        return STREAM_QUALITY_POOR;
+    }
+    if (stats->lost_delta >= 4 || stats->dropped > 0 || stats->rtt_ms >= 30.0) {
+        return STREAM_QUALITY_FAIR;
+    }
+    return STREAM_QUALITY_GOOD;
+}
+
+static void history_push(stream_manager_t *manager, const stream_manager_stats_t *stats) {
+    stream_manager_history_t *h = &manager->history;
+    if (h->count == STREAM_HISTORY_MAX) {
+        memmove(&h->kbps[0], &h->kbps[1], (STREAM_HISTORY_MAX - 1) * sizeof(h->kbps[0]));
+        memmove(&h->rtt_ms[0], &h->rtt_ms[1], (STREAM_HISTORY_MAX - 1) * sizeof(h->rtt_ms[0]));
+        memmove(&h->quality[0], &h->quality[1], (STREAM_HISTORY_MAX - 1) * sizeof(h->quality[0]));
+        h->count--;
+    }
+    h->kbps[h->count] = stats->kbps;
+    h->rtt_ms[h->count] = stats->rtt_ms > 65535.0 ? 65535 : (uint16_t) stats->rtt_ms;
+    h->quality[h->count] = (uint8_t) stream_manager_quality_of(stats);
+    h->count++;
+}
+
+void stream_manager_get_history(const stream_manager_t *manager, stream_manager_history_t *history) {
+    memset(history, 0, sizeof(*history));
+    if (manager != NULL) {
+        *history = manager->history;
+    }
+}
+
+#if IHSPLAY_IS_DEBUG
+void stream_manager_debug_set_stats(stream_manager_t *manager, const stream_manager_stats_t *stats,
+                                    const stream_manager_history_t *history) {
+    manager->last_stats = *stats;
+    manager->history = *history;
+}
+#endif
+
 bool stream_manager_get_stats(const stream_manager_t *manager, stream_manager_stats_t *stats) {
     if (manager == NULL || stats == NULL) {
         return false;
@@ -415,14 +461,16 @@ static void session_configuring(IHS_Session *session, IHS_SessionConfig *config,
     // Wi-Fi; the old fixed 30 Mbit/s lost a packet of almost every keyframe.
     config->enableFec = true;
     config->quality = 2;
-    config->bitrateKbps = manager->app->settings->bitrate_kbps;
+    // The bitrate remembered for this PC, or the general one if it has none of its own
+    config->bitrateKbps = app_settings_bitrate_for_host(manager->app->settings, manager->app->settings->selected_host_id);
     config->maxWidth = 1920;
     config->maxHeight = 1080;
     config->maxFramerate = 60;
     config->keepPlayingAfterLoss = manager->app->settings->keep_playing_after_loss;
-    commons_log_info("StreamManager", "Session config: hevc=%d fec=%d quality=%d bitrate=%d kbps max=%dx%d@%d fps"
+    commons_log_info("StreamManager", "Session config (host %llu): hevc=%d fec=%d quality=%d bitrate=%d kbps max=%dx%d@%d fps"
                                       " keepPlaying=%d",
-                     config->enableHevc, config->enableFec, config->quality, config->bitrateKbps, config->maxWidth,
+                     (unsigned long long) manager->app->settings->selected_host_id, config->enableHevc, config->enableFec,
+                     config->quality, config->bitrateKbps, config->maxWidth,
                      config->maxHeight, config->maxFramerate, config->keepPlayingAfterLoss);
 }
 
@@ -489,6 +537,7 @@ static void session_connected_main(app_t *app, void *context) {
     event_context_t *ec = context;
     stream_manager_t *manager = ec->manager;
     memset(&manager->last_stats, 0, sizeof(manager->last_stats));
+    memset(&manager->history, 0, sizeof(manager->history));
     listeners_list_notify(manager->listeners, stream_manager_listener_t, connected, (const IHS_SessionInfo *) ec->arg1);
     memset(&manager->stats_prev, 0, sizeof(manager->stats_prev));
     input_stats_get(&manager->input_prev);
@@ -639,7 +688,10 @@ static void log_stats(stream_manager_t *manager) {
             .rtt_ms = (double) s.roundTripMs,
             .rexmit = s.retransmissions,
             .gave_up = s.retransmitGaveUp,
+            .lost_delta = s.videoPacketsLost >= ps->videoPacketsLost ? s.videoPacketsLost - ps->videoPacketsLost : 0,
+            .gave_up_delta = s.retransmitGaveUp >= ps->retransmitGaveUp ? s.retransmitGaveUp - ps->retransmitGaveUp : 0,
     };
+    history_push(manager, &manager->last_stats);
     commons_log_info("STATS", "fps=%u kbps=%u dropped=%u | pkts=%u lost=%u(+%u) lostRep=%u(+%u) fec=%d rec=%u unrec=%u"
                               " | rtt=%.0fms | audio=%u lost=%u | rexmit=%u(+%u) gaveUp=%u maxDelay=%ums"
                               " ackCum=%u(+%u) | hidFull=%u(+%u) hidSlow=%u",
