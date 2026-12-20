@@ -429,6 +429,7 @@ static void session_finalized(IHS_Session *session, void *context) {
     // Stay DISCONNECTING: this runs on the session thread, and going IDLE here would let the main thread start a new
     // session (and a new media) before the old ones are destroyed. destroy_session_main, on the main thread, destroys
     // both and only then goes IDLE.
+    commons_log_info("StreamManager", "Session thread finished, destroying the session");
     destroy_context_t *dc = calloc(1, sizeof(destroy_context_t));
     dc->session = session;
     dc->media = manager->media;

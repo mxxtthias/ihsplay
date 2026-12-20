@@ -92,3 +92,20 @@ index 4674fdf..8f0dba9 100644
      discoveryCh->disconnectTimerTask = IHS_TimerTaskStart(channel->session->timers, DisconnectTimerRun,
                                                            DisconnectTimerEnd, 0, channel);
  }
+diff --git a/src/session/session.c b/src/session/session.c
+index 44cabc4..20abad9 100644
+--- a/src/session/session.c
++++ b/src/session/session.c
+@@ -300,6 +300,12 @@ static void SessionInitialized(IHS_Base *base, void *context) {
+     IHS_Session *session = (IHS_Session *) base;
+     session->sendThread = IHS_ThreadCreate(SessionSendWorker, "IHSSessSend", session);
+ 
++    /* Wake the receive loop every 200 ms. It only looks at `interrupted` between packets, and a host that is gone
++     * (unplugged, asleep, out of range) sends none: without a timeout the worker sat in recvfrom() forever after the
++     * 10 s silence disconnect, the session never finished, and the app could not start another stream until it was
++     * restarted. */
++    IHS_UDPSocketSetRecvTimeout(base->socket, 200 * 1000);
++
+     if (session->callbacks.session && session->callbacks.session->initialized) {
+         session->callbacks.session->initialized(session, session->callbackContexts.session);
+     }
