@@ -288,17 +288,6 @@ static void about_console_key_cb(lv_event_t *e) {
     }
 }
 
-static lv_obj_t *about_term_dot(lv_obj_t *parent, uint32_t hex_color) {
-    lv_obj_t *dot = lv_obj_create(parent);
-    lv_obj_remove_style_all(dot);
-    lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(dot, LV_DPX(10), LV_DPX(10));
-    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(dot, lv_color_hex(hex_color), 0);
-    lv_obj_set_style_bg_opa(dot, LV_OPA_90, 0);
-    return dot;
-}
-
 static lv_obj_t *about_create_obj(lv_fragment_t *self, lv_obj_t *container) {
     about_fragment *fragment = (about_fragment *) self;
     app_t *app = fragment->app;
@@ -366,13 +355,9 @@ static lv_obj_t *about_create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_flex_flow(term_left, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(term_left, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_gap(term_left, LV_DPX(7), 0);
-    about_term_dot(term_left, 0xff5f57);
-    about_term_dot(term_left, 0xfebc2e);
-    about_term_dot(term_left, 0x28c840);
     lv_obj_t *term_title = lv_label_create(term_left);
     lv_obj_set_style_text_font(term_title, app->ui->font.small, 0);
     lv_obj_set_style_text_color(term_title, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
-    lv_obj_set_style_pad_left(term_title, LV_DPX(8), 0);
     lv_label_set_text_static(term_title, "console  ·  live tail");
 
     lv_obj_t *term_badge = lv_label_create(term_bar);

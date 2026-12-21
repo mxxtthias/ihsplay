@@ -284,6 +284,7 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_text_font(quality_label, fragment->app->ui->font.small, 0);
     lv_obj_set_style_text_color(quality_label, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
     lv_label_set_text_static(quality_label, "...");
+    center_text_ink(quality_label, fragment->app->ui->font.small);
     fragment->quality_dot = quality_dot;
     fragment->quality_label = quality_label;
 

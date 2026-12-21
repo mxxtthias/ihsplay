@@ -2,6 +2,7 @@
 #include "ui/app_ui.h"
 #include "lvgl/theme.h"
 #include "connection_fragment.h"
+#include "lvgl/ext/lv_dir_focus.h"
 
 typedef struct conn_error_fragment_t {
     lv_fragment_t base;
@@ -49,6 +50,18 @@ static void conn_error_retry_cb(lv_event_t *e) {
     }
 }
 
+static void conn_error_cancel_cb(lv_event_t *e) {
+    lv_fragment_t *self = lv_event_get_user_data(e);
+    lv_fragment_t *parent = lv_fragment_get_parent(self);
+    if (parent != NULL) {
+        connection_fragment_cancel(parent);
+    }
+}
+
+static void conn_error_key_cb(lv_event_t *e) {
+    lv_obj_focus_dir_by_key(lv_event_get_current_target(e), lv_event_get_key(e));
+}
+
 static lv_obj_t *conn_error_create_obj(lv_fragment_t *self, lv_obj_t *container) {
     conn_error_fragment_t *fragment = (conn_error_fragment_t *) self;
     lv_obj_t *obj = lv_obj_create(container);
@@ -57,7 +70,7 @@ static lv_obj_t *conn_error_create_obj(lv_fragment_t *self, lv_obj_t *container)
     lv_obj_set_size(obj, LV_PCT(100), LV_PCT(100));
     lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(obj, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(obj, LV_DPX(14), 0);
+    lv_obj_set_style_pad_row(obj, LV_DPX(18), 0);
 
     /* What happened, in large type... */
     lv_obj_t *title = lv_label_create(obj);
@@ -78,19 +91,38 @@ static lv_obj_t *conn_error_create_obj(lv_fragment_t *self, lv_obj_t *container)
         lv_label_set_text(hint, fragment->hint);
     }
 
-    /* Extra space above the button */
-    lv_obj_t *spacer = lv_obj_create(obj);
-    lv_obj_remove_style_all(spacer);
-    lv_obj_clear_flag(spacer, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(spacer, 1, LV_DPX(6));
+    /* Try again and Cancel side by side; Cancel (or Back) goes back to where the connection was started. */
+    lv_obj_t *row = lv_obj_create(obj);
+    lv_obj_remove_style_all(row);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_layout(row, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, LV_DPX(16), 0);
+    lv_obj_set_style_pad_top(row, LV_DPX(10), 0);
 
-    lv_obj_t *retry = lv_btn_create(obj);
+    lv_obj_t *retry = lv_btn_create(row);
     lv_obj_set_size(retry, LV_SIZE_CONTENT, LV_DPX(48));
     lv_obj_set_style_min_width(retry, LV_DPX(200), 0);
     lv_obj_set_style_pad_hor(retry, LV_DPX(28), 0);
     lv_obj_t *retry_label = lv_label_create(retry);
     lv_label_set_text_static(retry_label, "Try again");
     lv_obj_add_event_cb(retry, conn_error_retry_cb, LV_EVENT_CLICKED, self);
+
+    lv_obj_t *cancel = lv_btn_create(row);
+    lv_obj_set_size(cancel, LV_SIZE_CONTENT, LV_DPX(48));
+    lv_obj_set_style_min_width(cancel, LV_DPX(200), 0);
+    lv_obj_set_style_pad_hor(cancel, LV_DPX(28), 0);
+    lv_obj_t *cancel_label = lv_label_create(cancel);
+    lv_label_set_text_static(cancel_label, "Cancel");
+    lv_obj_add_event_cb(cancel, conn_error_cancel_cb, LV_EVENT_CLICKED, self);
+
+    // Left/Right move between the two buttons
+    lv_obj_set_dir_focus_obj(retry, LV_DIR_RIGHT, cancel);
+    lv_obj_set_dir_focus_obj(cancel, LV_DIR_LEFT, retry);
+    lv_obj_add_event_cb(retry, conn_error_key_cb, LV_EVENT_KEY, NULL);
+    lv_obj_add_event_cb(cancel, conn_error_key_cb, LV_EVENT_KEY, NULL);
     lv_group_focus_obj(retry);
     return obj;
 }

@@ -27,6 +27,8 @@ static void conn_obj_created(lv_fragment_t *self, lv_obj_t *obj);
 
 static void conn_obj_will_del(lv_fragment_t *self, lv_obj_t *obj);
 
+static bool conn_event_cb(lv_fragment_t *self, int type, void *data);
+
 static void session_started(const IHS_HostInfo *host, const IHS_SessionInfo *info, void *context);
 
 static void session_start_failed(const IHS_HostInfo *host, IHS_StreamingResult result, void *context);
@@ -44,6 +46,7 @@ const lv_fragment_class_t connection_fragment_class = {
         .create_obj_cb = conn_create_obj,
         .obj_created_cb = conn_obj_created,
         .obj_will_delete_cb = conn_obj_will_del,
+        .event_cb = conn_event_cb,
         .instance_size = sizeof(connection_fragment_t)
 };
 
@@ -98,6 +101,21 @@ static void retry_async_cb(void *arg) {
     app_ui_push_fragment(data->app->ui, &connection_fragment_class, host);
     app_ui_remove_fragment(data->app->ui, data->fragment);
     free(data);
+}
+
+void connection_fragment_cancel(lv_fragment_t *self) {
+    connection_fragment_t *fragment = (connection_fragment_t *) self;
+    app_ui_pop_top_fragment(fragment->app->ui);
+}
+
+/* Back leaves the page at any point: while connecting (stops waiting), on a PIN screen or on an error. */
+static bool conn_event_cb(lv_fragment_t *self, int type, void *data) {
+    (void) data;
+    if (type == APP_UI_NAV_BACK) {
+        connection_fragment_cancel(self);
+        return true;
+    }
+    return false;
 }
 
 void connection_fragment_retry(lv_fragment_t *self) {

@@ -60,13 +60,24 @@ static void launcher_gamepads_changed(launcher_fragment *fragment);;
 
 static bool event_cb(lv_fragment_t *self, int type, void *data);
 
-static lv_obj_t *launch_option_create_label_action(launcher_fragment *fragment, const char *icon, const char *label);
+typedef enum launch_trailing_t {
+    LAUNCH_TRAILING_NONE,
+    LAUNCH_TRAILING_CHEVRON,
+    LAUNCH_TRAILING_RADIO,
+} launch_trailing_t;
+
+static lv_obj_t *launch_option_create_card(launcher_fragment *fragment, const char *icon, const char *title,
+                                           const char *subtitle, launch_trailing_t trailing);
+
+static void launch_option_paint_mark(lv_obj_t *mark, lv_color_t color);
 
 static void launch_option_focus_cb(lv_event_t *e);
 
 static lv_obj_t *launch_option_get_label(lv_obj_t *obj);
 
-static void launch_option_set_text(lv_obj_t *obj, const char *label);
+static void launch_option_set_text(lv_obj_t *obj, const char *label, const char *subtitle);
+
+static lv_obj_t *launch_option_get_subtitle(lv_obj_t *obj);
 
 static void focus_content(lv_event_t *e);
 
@@ -105,16 +116,14 @@ static void constructor(lv_fragment_t *self, void *arg) {
     app_ui_fragment_args_t *fargs = arg;
     launcher_fragment *fragment = (launcher_fragment *) self;
     fragment->app = fargs->app;
-    fragment->col_dsc[0] = LV_DPX(280);
-    fragment->col_dsc[1] = LV_DPX(350);
+    /* Two equal columns and two equal rows: the green card takes the whole left column, the two option cards stack on
+     * the right. */
+    fragment->col_dsc[0] = LV_GRID_FR(1);
+    fragment->col_dsc[1] = LV_GRID_FR(1);
     fragment->col_dsc[2] = LV_GRID_TEMPLATE_LAST;
-    fragment->row_dsc[0] = LV_DPX(40);
-    fragment->row_dsc[1] = LV_DPX(40);
-    fragment->row_dsc[2] = LV_DPX(40);
-    fragment->row_dsc[3] = LV_DPX(40);
-    fragment->row_dsc[4] = LV_DPX(40);
-    fragment->row_dsc[5] = LV_GRID_FR(1);
-    fragment->row_dsc[6] = LV_GRID_TEMPLATE_LAST;
+    fragment->row_dsc[0] = LV_GRID_FR(1);
+    fragment->row_dsc[1] = LV_GRID_FR(1);
+    fragment->row_dsc[2] = LV_GRID_TEMPLATE_LAST;
 
     lv_style_init(&fragment->styles.root);
     lv_style_set_pad_gap(&fragment->styles.root, LV_DPX(10));
@@ -125,7 +134,6 @@ static void constructor(lv_fragment_t *self, void *arg) {
     lv_style_init(&fragment->styles.option_icon);
     lv_style_set_text_font(&fragment->styles.option_icon, fragment->app->ui->font.heading3);
     lv_style_set_text_color(&fragment->styles.option_icon, lv_color_hex(APP_COLOR_ACCENT));
-    lv_style_set_translate_y(&fragment->styles.option_icon, LV_DPX(4));
 
     /* Flat Steam "Play" green: solid fill, no gradient, no rim. Focus brightens it and adds a thin white
      * outline plus a soft green glow (the only glassy touch). */
@@ -133,7 +141,7 @@ static void constructor(lv_fragment_t *self, void *arg) {
     lv_style_set_bg_color(&fragment->styles.play_btn, lv_color_hex(APP_COLOR_PLAY));
     lv_style_set_bg_opa(&fragment->styles.play_btn, LV_OPA_COVER);
     lv_style_set_border_width(&fragment->styles.play_btn, 0);
-    lv_style_set_radius(&fragment->styles.play_btn, LV_DPX(APP_RADIUS_TILE));
+    lv_style_set_radius(&fragment->styles.play_btn, LV_DPX(APP_RADIUS_CARD));
     lv_style_set_shadow_width(&fragment->styles.play_btn, 0);
     lv_style_set_text_color(&fragment->styles.play_btn, lv_color_white());
 
@@ -158,7 +166,9 @@ static void constructor(lv_fragment_t *self, void *arg) {
     lv_style_set_border_width(&fragment->styles.option_btn, LV_DPX(1));
     lv_style_set_border_color(&fragment->styles.option_btn, lv_color_white());
     lv_style_set_border_opa(&fragment->styles.option_btn, LV_OPA_10);
-    lv_style_set_pad_hor(&fragment->styles.option_btn, LV_DPX(18));
+    lv_style_set_radius(&fragment->styles.option_btn, LV_DPX(APP_RADIUS_CARD));
+    lv_style_set_pad_hor(&fragment->styles.option_btn, LV_DPX(28));
+    lv_style_set_pad_ver(&fragment->styles.option_btn, LV_DPX(20));
 }
 
 static void destructor(lv_fragment_t *self) {
@@ -229,49 +239,67 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_grid_dsc_array(nav_content, fragment->col_dsc, fragment->row_dsc);
     lv_obj_set_style_pad_gap(nav_content, LV_DPX(20), 0);
 
-    /* Tall green tile like Steam Link: its own column, fills the height. */
-    lv_obj_t *play_col = lv_obj_create(nav_content);
-    lv_obj_remove_style_all(play_col);
-    lv_obj_set_grid_cell(play_col, LV_GRID_ALIGN_STRETCH, 0, 1, LV_GRID_ALIGN_STRETCH, 0, 6);
-    lv_obj_set_flex_flow(play_col, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(play_col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_gap(play_col, LV_DPX(12), 0);
-    lv_obj_clear_flag(play_col, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(play_col, LV_OBJ_FLAG_CLICK_FOCUSABLE);
-    /* The tile fills its column edge to edge: let its focus outline and halo draw into the window padding. */
-    lv_obj_add_flag(play_col, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-
-    lv_obj_t *btn_steam = lv_btn_create(play_col);
+    /* Big green card: the whole left column. */
+    lv_obj_t *btn_steam = lv_btn_create(nav_content);
     fragment->btn_steam = btn_steam;
     lv_obj_add_flag(btn_steam, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_style(btn_steam, &fragment->styles.play_btn, 0);
     lv_obj_add_style(btn_steam, &fragment->styles.play_btn_focused, LV_STATE_FOCUS_KEY);
     lv_obj_add_style(btn_steam, &fragment->styles.play_btn_pressed, LV_STATE_PRESSED);
-    lv_obj_set_width(btn_steam, LV_PCT(100));
-    lv_obj_set_flex_grow(btn_steam, 1);
+    lv_obj_set_grid_cell(btn_steam, LV_GRID_ALIGN_STRETCH, 0, 1, LV_GRID_ALIGN_STRETCH, 0, 2);
     lv_obj_set_flex_flow(btn_steam, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(btn_steam, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_ver(btn_steam, LV_DPX(8), 0);
+    lv_obj_set_style_pad_row(btn_steam, LV_DPX(10), 0);
 
     lv_obj_t *img_steam = lv_label_create(btn_steam);
-    lv_obj_set_style_text_font(img_steam, fragment->app->ui->iconfont.heading2, 0);
+    lv_obj_set_style_text_font(img_steam, fragment->app->ui->iconfont.heading1, 0);
     lv_obj_set_style_text_color(img_steam, lv_color_white(), 0);
     lv_label_set_text_static(img_steam, BS_SYMBOL_STEAM);
     lv_obj_t *label_steam = lv_label_create(btn_steam);
-    lv_obj_set_style_text_font(label_steam, fragment->app->ui->font.heading3, 0);
+    lv_obj_set_style_text_font(label_steam, fragment->app->ui->font.heading2, 0);
     lv_obj_set_style_text_color(label_steam, lv_color_white(), 0);
     lv_label_set_text(label_steam, "Launch in Steam");
     lv_obj_t *label_steam_sub = lv_label_create(btn_steam);
     lv_obj_set_style_text_color(label_steam_sub, lv_color_hex(APP_COLOR_PLAY_TEXT), 0);
     lv_label_set_text(label_steam_sub, "Big Picture · Steam Link");
+
+    lv_obj_t *pill_gap = lv_obj_create(btn_steam);
+    lv_obj_remove_style_all(pill_gap);
+    lv_obj_clear_flag(pill_gap, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(pill_gap, 1, LV_DPX(12));
+
+    /* "Start Streaming" chip: it only tells what the card does, the whole card is the button. */
+    lv_obj_t *pill = lv_obj_create(btn_steam);
+    lv_obj_remove_style_all(pill);
+    lv_obj_clear_flag(pill, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(pill, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_layout(pill, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(pill, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(pill, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(pill, LV_DPX(8), 0);
+    lv_obj_set_style_pad_hor(pill, LV_DPX(22), 0);
+    lv_obj_set_style_pad_ver(pill, LV_DPX(9), 0);
+    lv_obj_set_style_radius(pill, LV_DPX(APP_RADIUS_BTN), 0);
+    lv_obj_set_style_bg_color(pill, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(pill, LV_OPA_20, 0);
+    lv_obj_t *pill_icon = lv_label_create(pill);
+    lv_obj_set_style_text_font(pill_icon, fragment->app->ui->iconfont.heading3, 0);
+    lv_obj_set_style_text_color(pill_icon, lv_color_white(), 0);
+    lv_label_set_text_static(pill_icon, BS_SYMBOL_PLAY_CIRCLE_FILL);
+    lv_obj_t *pill_label = lv_label_create(pill);
+    lv_obj_set_style_text_color(pill_label, lv_color_white(), 0);
+    lv_label_set_text_static(pill_label, "Start Streaming");
+
     lv_obj_add_event_cb(btn_steam, request_session, LV_EVENT_CLICKED, fragment);
     lv_obj_add_event_cb(btn_steam, play_btn_key, LV_EVENT_KEY, NULL);
 
-    lv_obj_t *selected_host = launch_option_create_label_action(fragment, BS_SYMBOL_DISPLAY, NULL);
+    lv_obj_t *selected_host = launch_option_create_card(fragment, BS_SYMBOL_DISPLAY, "Select computer...",
+                                                        "Connect to a PC on your network", LAUNCH_TRAILING_CHEVRON);
     fragment->selected_host = selected_host;
     lv_obj_add_event_cb(selected_host, select_host, LV_EVENT_CLICKED, fragment);
 
-    lv_obj_t *gamepads = launch_option_create_label_action(fragment, BS_SYMBOL_CONTROLLER, NULL);
+    lv_obj_t *gamepads = launch_option_create_card(fragment, BS_SYMBOL_CONTROLLER, "No gamepad connected",
+                                                   "Connect a controller via Bluetooth", LAUNCH_TRAILING_RADIO);
     fragment->gamepads = gamepads;
 
     lv_obj_set_dir_focus_obj(btn_settings, LV_DIR_RIGHT, btn_support);
@@ -335,12 +363,17 @@ static void launcher_gamepads_changed(launcher_fragment *fragment) {
     input_manager_t *manager = fragment->app->input_manager;
     size_t count = input_manager_sdl_gamepad_count(manager);
     lv_obj_t *label = launch_option_get_label(fragment->gamepads);
+    lv_obj_t *subtitle = launch_option_get_subtitle(fragment->gamepads);
     if (count == 0) {
         lv_label_set_text(label, "No gamepad connected");
-    } else if (count == 1) {
-        lv_label_set_text(label, "1 gamepad connected");
+        lv_label_set_text(subtitle, "Connect a controller via Bluetooth");
     } else {
-        lv_label_set_text_fmt(label, "%u gamepads connected", count);
+        if (count == 1) {
+            lv_label_set_text(label, "1 gamepad connected");
+        } else {
+            lv_label_set_text_fmt(label, "%u gamepads connected", (unsigned) count);
+        }
+        lv_label_set_text(subtitle, "Ready to use in your stream");
     }
 }
 
@@ -358,40 +391,122 @@ static bool event_cb(lv_fragment_t *self, int type, void *data) {
     }
 }
 
-static lv_obj_t *launch_option_create_label_action(launcher_fragment *fragment, const char *icon, const char *label) {
+/* Option card: icon, bold title and a muted line under it on the left; a chevron or a signal icon on the right.
+ * Children: 0 = text column (icon, title, subtitle), 1 = trailing mark. */
+static lv_obj_t *launch_option_create_card(launcher_fragment *fragment, const char *icon, const char *title,
+                                           const char *subtitle, launch_trailing_t trailing) {
     int row_pos = fragment->num_launch_options++;
     lv_obj_t *action = lv_btn_create(fragment->nav_content);
     lv_obj_add_flag(action, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_style(action, &fragment->styles.option_btn, 0);
     lv_obj_set_grid_cell(action, LV_GRID_ALIGN_STRETCH, 1, 1, LV_GRID_ALIGN_STRETCH, row_pos, 1);
-    lv_obj_set_size(action, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(action, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(action, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(action, LV_DPX(12), 0);
 
-    lv_obj_t *icon_obj = lv_img_create(action);
+    lv_obj_t *column = lv_obj_create(action);
+    lv_obj_remove_style_all(column);
+    lv_obj_clear_flag(column, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_width(column, 0);
+    lv_obj_set_flex_grow(column, 1);
+    lv_obj_set_height(column, LV_SIZE_CONTENT);
+    lv_obj_set_layout(column, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(column, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(column, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(column, LV_DPX(6), 0);
+
+    lv_obj_t *icon_obj = lv_img_create(column);
     lv_obj_add_style(icon_obj, &fragment->styles.option_icon, 0);
+    lv_obj_set_style_text_font(icon_obj, fragment->app->ui->iconfont.heading1, 0);
     lv_img_set_src(icon_obj, icon);
-    /* The blue icon disappears on the blue focus fill: swap it to white while the option is selected. */
+    lv_obj_set_style_pad_bottom(icon_obj, LV_DPX(10), 0);
+
+    lv_obj_t *title_obj = lv_label_create(column);
+    lv_obj_set_width(title_obj, LV_PCT(100));
+    lv_label_set_long_mode(title_obj, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(title_obj, fragment->app->ui->font.heading3, 0);
+    lv_obj_set_style_text_color(title_obj, lv_color_white(), 0);
+    lv_label_set_text(title_obj, title);
+
+    lv_obj_t *subtitle_obj = lv_label_create(column);
+    lv_obj_set_width(subtitle_obj, LV_PCT(100));
+    lv_label_set_long_mode(subtitle_obj, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(subtitle_obj, fragment->app->ui->font.small, 0);
+    lv_obj_set_style_text_color(subtitle_obj, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
+    lv_label_set_text(subtitle_obj, subtitle);
+
+    if (trailing == LAUNCH_TRAILING_CHEVRON) {
+        lv_obj_t *mark = lv_label_create(action);
+        lv_obj_set_style_text_font(mark, fragment->app->ui->font.heading1, 0);
+        lv_obj_set_style_text_color(mark, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
+        lv_label_set_text_static(mark, "\xE2\x80\xBA"); /* single right-pointing angle quotation mark */
+    } else if (trailing == LAUNCH_TRAILING_RADIO) {
+        lv_obj_t *mark = lv_obj_create(action);
+        lv_obj_remove_style_all(mark);
+        lv_obj_clear_flag(mark, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(mark, LV_DPX(34), LV_DPX(34));
+        /* A dot with two arcs on each side, drawn: the icon font has no such glyph. */
+        lv_obj_t *dot = lv_obj_create(mark);
+        lv_obj_remove_style_all(dot);
+        lv_obj_set_size(dot, LV_DPX(6), LV_DPX(6));
+        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        lv_obj_center(dot);
+        static const struct {
+            int size;
+            int rotation;
+        } arcs[] = {{16, 325}, {30, 325}, {16, 145}, {30, 145}};
+        for (size_t i = 0; i < sizeof(arcs) / sizeof(arcs[0]); i++) {
+            lv_obj_t *arc = lv_arc_create(mark);
+            lv_obj_remove_style(arc, NULL, LV_PART_KNOB);
+            lv_obj_clear_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_size(arc, LV_DPX(arcs[i].size), LV_DPX(arcs[i].size));
+            lv_obj_center(arc);
+            lv_arc_set_rotation(arc, arcs[i].rotation);
+            lv_arc_set_bg_angles(arc, 0, 70);
+            lv_obj_set_style_arc_opa(arc, LV_OPA_TRANSP, LV_PART_MAIN);
+            lv_obj_set_style_arc_width(arc, LV_DPX(2), LV_PART_INDICATOR);
+            lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
+            lv_arc_set_angles(arc, 0, 70);
+        }
+        launch_option_paint_mark(mark, lv_color_hex(APP_COLOR_TEXT_MUTED));
+    }
+
+    /* The blue icon disappears on the blue focus fill: swap icon, subtitle and mark to white while selected. */
     lv_obj_add_event_cb(action, launch_option_focus_cb, LV_EVENT_FOCUSED, NULL);
     lv_obj_add_event_cb(action, launch_option_focus_cb, LV_EVENT_DEFOCUSED, NULL);
     lv_obj_add_event_cb(action, launch_option_focus_cb, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(action, launch_option_focus_cb, LV_EVENT_RELEASED, NULL);
-
-    lv_obj_t *label_obj = lv_label_create(action);
-    lv_obj_set_flex_grow(label_obj, 1);
-    if (label != NULL) {
-        lv_label_set_text(label_obj, label);
-    }
-
     return action;
 }
 
 static lv_obj_t *launch_option_get_label(lv_obj_t *obj) {
-    return lv_obj_get_child(obj, 1);
+    return lv_obj_get_child(lv_obj_get_child(obj, 0), 1);
 }
 
-static void launch_option_set_text(lv_obj_t *obj, const char *label) {
+static lv_obj_t *launch_option_get_subtitle(lv_obj_t *obj) {
+    return lv_obj_get_child(lv_obj_get_child(obj, 0), 2);
+}
+
+static void launch_option_set_text(lv_obj_t *obj, const char *label, const char *subtitle) {
     lv_label_set_text(launch_option_get_label(obj), label);
+    lv_label_set_text(launch_option_get_subtitle(obj), subtitle);
+}
+
+/* Colors the trailing mark: a label (chevron) takes the text color, the drawn signal icon its arcs and dot. */
+static void launch_option_paint_mark(lv_obj_t *mark, lv_color_t color) {
+    if (lv_obj_check_type(mark, &lv_label_class)) {
+        lv_obj_set_style_text_color(mark, color, 0);
+        return;
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_cnt(mark); i++) {
+        lv_obj_t *child = lv_obj_get_child(mark, i);
+        if (lv_obj_check_type(child, &lv_arc_class)) {
+            lv_obj_set_style_arc_color(child, color, LV_PART_INDICATOR);
+        } else {
+            lv_obj_set_style_bg_color(child, color, 0);
+        }
+    }
 }
 
 static void focus_content(lv_event_t *e) {
@@ -442,12 +557,12 @@ static void hosts_update(launcher_fragment *fragment) {
     const IHS_HostInfo *host = get_selected_host(fragment);
     app_settings_t *settings = fragment->app->settings;
     if (host != NULL) {
-        launch_option_set_text(fragment->selected_host, host->hostname);
+        launch_option_set_text(fragment->selected_host, host->hostname, "Selected computer. Press OK to change it");
         // The bitrate setting applies to this computer
         settings->selected_host_id = host->clientId;
         snprintf(settings->selected_host_name, sizeof(settings->selected_host_name), "%s", host->hostname);
     } else {
-        launch_option_set_text(fragment->selected_host, "Select computer...");
+        launch_option_set_text(fragment->selected_host, "Select computer...", "Connect to a PC on your network");
         settings->selected_host_id = 0;
         settings->selected_host_name[0] = '\0';
     }
@@ -469,13 +584,20 @@ static const IHS_HostInfo *get_selected_host(launcher_fragment *fragment) {
 
 static void launch_option_focus_cb(lv_event_t *e) {
     lv_obj_t *action = lv_event_get_current_target(e);
-    lv_obj_t *icon = lv_obj_get_child(action, 0);
-    if (icon == NULL) {
+    lv_obj_t *column = lv_obj_get_child(action, 0);
+    lv_obj_t *mark = lv_obj_get_child(action, 1);
+    if (column == NULL) {
         return;
     }
     bool highlighted = lv_obj_has_state(action, LV_STATE_FOCUSED) || lv_obj_has_state(action, LV_STATE_PRESSED);
     if (lv_event_get_code(e) == LV_EVENT_DEFOCUSED) {
         highlighted = false;
     }
-    lv_obj_set_style_text_color(icon, highlighted ? lv_color_white() : lv_color_hex(APP_COLOR_ACCENT), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(column, 0),
+                                highlighted ? lv_color_white() : lv_color_hex(APP_COLOR_ACCENT), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(column, 2),
+                                highlighted ? lv_color_hex(0xe3eefb) : lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
+    if (mark != NULL) {
+        launch_option_paint_mark(mark, highlighted ? lv_color_white() : lv_color_hex(APP_COLOR_TEXT_MUTED));
+    }
 }
