@@ -22,6 +22,10 @@
 
 #define STREAMING_CONF_FILE "streaming.conf"
 
+/* Version of the settings file. Version 1 added the picture and size settings; older files only lack those lines, which
+ * then keep their defaults, so nothing has to be converted. Bump this when a line changes meaning. */
+#define STREAMING_CONF_VERSION 1
+
 int app_settings_bitrate_for_host(const app_settings_t *settings, uint64_t host_id) {
     if (host_id != 0) {
         for (int i = 0; i < settings->host_bitrate_count; i++) {
@@ -60,7 +64,24 @@ bool app_settings_bitrate_valid(int kbps) {
     return kbps == -1 || kbps == -2 || (kbps >= 1000 && kbps <= 100000);
 }
 
-/* Lines: "host_bitrate=<host id>:<n>" (one per computer with its own bitrate), "bitrate_kbps=<n>", "keep_playing=<0|1>", "enable_input=<0|1>" and "relmouse=<0|1>".
+void app_settings_reset_streaming(app_settings_t *settings) {
+    settings->enable_input = true;
+#if IHSPLAY_TARGET_WEBOS
+    settings->relmouse = false;
+#else
+    settings->relmouse = true;
+#endif
+    settings->bitrate_kbps = STREAM_BITRATE_KBPS;
+    settings->host_bitrate_count = 0;
+    settings->keep_playing_after_loss = STREAM_KEEP_PLAYING_AFTER_LOSS != 0;
+    settings->max_height = 1080;
+    settings->max_fps = 60;
+    settings->codec_mode = 0;
+    settings->quality = 2;
+    settings->ui_scale = 100;
+}
+
+/* Lines: "settings_version=<n>", "host_bitrate=<host id>:<n>" (one per computer with its own bitrate), "bitrate_kbps=<n>", "keep_playing=<0|1>", "enable_input=<0|1>" and "relmouse=<0|1>".
  * What is missing or isn't valid keeps its default. */
 static void streaming_load(app_settings_t *settings) {
     char path[1024] = "";
@@ -86,6 +107,26 @@ static void streaming_load(app_settings_t *settings) {
             settings->enable_input = value != 0;
         } else if (sscanf(line, "relmouse=%d", &value) == 1) {
             settings->relmouse = value != 0;
+        } else if (sscanf(line, "max_height=%d", &value) == 1) {
+            if (value == 720 || value == 1080) {
+                settings->max_height = value;
+            }
+        } else if (sscanf(line, "max_fps=%d", &value) == 1) {
+            if (value == 30 || value == 60) {
+                settings->max_fps = value;
+            }
+        } else if (sscanf(line, "codec=%d", &value) == 1) {
+            if (value == 0 || value == 1) {
+                settings->codec_mode = value;
+            }
+        } else if (sscanf(line, "quality=%d", &value) == 1) {
+            if (value == -1 || (value >= 1 && value <= 3)) {
+                settings->quality = value;
+            }
+        } else if (sscanf(line, "ui_scale=%d", &value) == 1) {
+            if (value == 100 || value == 108 || value == 115) {
+                settings->ui_scale = value;
+            }
         }
     }
     fclose(file);
@@ -99,9 +140,12 @@ void app_settings_save_streaming(const app_settings_t *settings) {
         commons_log_error("Settings", "Can't save %s in any of the places tried", STREAMING_CONF_FILE);
         return;
     }
+    fprintf(file, "settings_version=%d\n", STREAMING_CONF_VERSION);
     fprintf(file, "bitrate_kbps=%d\nkeep_playing=%d\nenable_input=%d\nrelmouse=%d\n",
             settings->bitrate_kbps, settings->keep_playing_after_loss ? 1 : 0,
             settings->enable_input ? 1 : 0, settings->relmouse ? 1 : 0);
+    fprintf(file, "max_height=%d\nmax_fps=%d\ncodec=%d\nquality=%d\nui_scale=%d\n", settings->max_height,
+            settings->max_fps, settings->codec_mode, settings->quality, settings->ui_scale);
     for (int i = 0; i < settings->host_bitrate_count; i++) {
         fprintf(file, "host_bitrate=%llu:%d\n", (unsigned long long) settings->host_bitrates[i].host_id,
                 settings->host_bitrates[i].kbps);
@@ -125,6 +169,11 @@ void app_settings_init(app_settings_t *settings, const os_info_t *os_info) {
 #endif
     settings->bitrate_kbps = STREAM_BITRATE_KBPS;
     settings->keep_playing_after_loss = STREAM_KEEP_PLAYING_AFTER_LOSS != 0;
+    settings->max_height = 1080;
+    settings->max_fps = 60;
+    settings->codec_mode = 0;
+    settings->quality = 2;
+    settings->ui_scale = 100;
     streaming_load(settings);
 
     SS4S_ModulePreferences preferences = {.audio_module = NULL, .video_module = NULL};

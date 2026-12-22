@@ -96,7 +96,7 @@ int main(int argc, char *argv[]) {
                                           SDL_WINDOW_ALLOW_HIGHDPI | fullscreen_flag);
     SS4S_PostInit(argc, argv);
 
-    lv_disp_t *disp = app_lv_disp_init(window);
+    lv_disp_t *disp = app_lv_disp_init(window, settings.ui_scale);
     lv_disp_set_default(disp);
 
     app = app_create(&settings, disp);

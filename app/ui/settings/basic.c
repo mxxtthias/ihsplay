@@ -9,6 +9,7 @@
 #include "ui/app_ui.h"
 #include "lvgl/theme.h"
 #include "lvgl/ext/lv_dir_focus.h"
+#include "lvgl/ext/msgbox_ext.h"
 #include "util/speedtest.h"
 
 /*
@@ -19,10 +20,31 @@
 
 enum {
     ROW_BITRATE,
+    ROW_RESOLUTION,
+    ROW_FPS,
+    ROW_CODEC,
+    ROW_QUALITY,
     ROW_KEEP_PLAYING,
     ROW_SPEED_TEST,
+    ROW_RESET,
     ROW_COUNT,
 };
+
+/* Steam's quality preference in the order it is cycled through. */
+static const struct {
+    int value;
+    const char *name;
+} quality_choices[] = {{-1, "Automatic"}, {1, "Fast"}, {2, "Balanced"}, {3, "Beautiful"}};
+#define QUALITY_CHOICE_COUNT ((int) (sizeof(quality_choices) / sizeof(quality_choices[0])))
+
+static int quality_index(int value) {
+    for (int i = 0; i < QUALITY_CHOICE_COUNT; i++) {
+        if (quality_choices[i].value == value) {
+            return i;
+        }
+    }
+    return 2;
+}
 
 typedef struct basic_fragment {
     lv_fragment_t base;
@@ -80,6 +102,10 @@ static int current_bitrate(const app_settings_t *settings) {
 static void update_labels(basic_fragment *fragment) {
     const app_settings_t *settings = fragment->app->settings;
     settings_kv_row_set_value(fragment->rows[ROW_BITRATE], bitrate_choices[bitrate_index(current_bitrate(settings))].name);
+    settings_kv_row_set_value(fragment->rows[ROW_RESOLUTION], settings->max_height == 720 ? "720p" : "1080p");
+    settings_kv_row_set_value(fragment->rows[ROW_FPS], settings->max_fps == 30 ? "30 fps" : "60 fps");
+    settings_kv_row_set_value(fragment->rows[ROW_CODEC], settings->codec_mode == 1 ? "H.264 only" : "Automatic");
+    settings_kv_row_set_value(fragment->rows[ROW_QUALITY], quality_choices[quality_index(settings->quality)].name);
     settings_kv_row_set_value(fragment->rows[ROW_KEEP_PLAYING],
                               settings->keep_playing_after_loss ? "Keep playing" : "Freeze");
 }
@@ -162,12 +188,51 @@ static void start_speed_test(basic_fragment *fragment) {
     fragment->timer = lv_timer_create(speed_poll, 250, fragment);
 }
 
+/* "Reset settings?" dialog: Reset puts everything in Settings back to its defaults; paired computers are kept. */
+static void reset_answer_cb(lv_event_t *e) {
+    basic_fragment *fragment = lv_event_get_user_data(e);
+    lv_obj_t *msgbox = lv_event_get_current_target(e);
+    if (lv_msgbox_get_active_btn(msgbox) == 0) {
+        app_settings_reset_streaming(fragment->app->settings);
+        app_settings_save_streaming(fragment->app->settings);
+        update_labels(fragment);
+        set_status(fragment, "Settings are back to their defaults.");
+    }
+    lv_msgbox_close_async(msgbox);
+}
+
+static void ask_reset(basic_fragment *fragment) {
+    static const char *btn_txts[] = {"Reset", "Cancel", ""};
+    lv_obj_t *mbox = lv_msgbox_create(NULL, "Reset settings?",
+                                      "Bitrate, picture, input and interface settings go back to their defaults. Paired "
+                                      "computers are kept.", btn_txts, false);
+    msgbox_fix_sizes(mbox, btn_txts);
+    lv_obj_add_event_cb(mbox, reset_answer_cb, LV_EVENT_VALUE_CHANGED, fragment);
+    lv_obj_center(mbox);
+}
+
 static void row_clicked(lv_event_t *e) {
     basic_fragment *fragment = lv_event_get_user_data(e);
+    app_settings_t *settings = fragment->app->settings;
     switch (row_index(fragment, lv_event_get_target(e))) {
         case ROW_BITRATE:
             change_bitrate(fragment, 1);
             break;
+        case ROW_RESOLUTION:
+            settings->max_height = settings->max_height == 1080 ? 720 : 1080;
+            break;
+        case ROW_FPS:
+            settings->max_fps = settings->max_fps == 60 ? 30 : 60;
+            break;
+        case ROW_CODEC:
+            settings->codec_mode = settings->codec_mode == 0 ? 1 : 0;
+            break;
+        case ROW_QUALITY:
+            settings->quality = quality_choices[(quality_index(settings->quality) + 1) % QUALITY_CHOICE_COUNT].value;
+            break;
+        case ROW_RESET:
+            ask_reset(fragment);
+            return;
         case ROW_KEEP_PLAYING:
             change_keep_playing(fragment);
             break;
@@ -248,8 +313,13 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
         snprintf(bitrate_label, sizeof(bitrate_label), "Bitrate for %s", current->selected_host_name);
     }
     fragment->rows[ROW_BITRATE] = settings_kv_row_create(list, bitrate_label, "");
+    fragment->rows[ROW_RESOLUTION] = settings_kv_row_create(list, "Resolution", "");
+    fragment->rows[ROW_FPS] = settings_kv_row_create(list, "Frame rate", "");
+    fragment->rows[ROW_CODEC] = settings_kv_row_create(list, "Video codec", "");
+    fragment->rows[ROW_QUALITY] = settings_kv_row_create(list, "Picture quality", "");
     fragment->rows[ROW_KEEP_PLAYING] = settings_kv_row_create(list, "After packet loss", "");
     fragment->rows[ROW_SPEED_TEST] = settings_kv_row_create(list, "Connection speed test", "Run test");
+    fragment->rows[ROW_RESET] = settings_kv_row_create(list, "Reset settings", "Reset");
     update_labels(fragment);
 
     lv_obj_t *status_box = lv_obj_create(list);
@@ -270,9 +340,10 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_text_font(fragment->status, fragment->app->ui->font.small, 0);
     lv_obj_set_style_text_color(fragment->status, lv_color_hex(APP_COLOR_TEXT_MUTED), 0);
     lv_label_set_text(fragment->status, "Changes apply the next time you start streaming. The bitrate is remembered "
-                                        "for each computer. A lower bitrate is more stable on Wi-Fi; a higher one looks "
-                                        "sharper but needs a clean connection. If the picture breaks up or the stream "
-                                        "ends, try a lower value.");
+                                        "for each computer. A lower bitrate, 720p or 30 fps is more stable on weak Wi-Fi; "
+                                        "higher values look sharper but need a clean connection. H.264 only is for TVs "
+                                        "or PCs that struggle with HEVC. If the picture breaks up or the stream ends, "
+                                        "try a lower value.");
     return list;
 }
 

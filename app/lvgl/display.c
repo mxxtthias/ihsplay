@@ -5,7 +5,7 @@
 
 static void flush_cb(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_color_t *src);
 
-lv_disp_t *app_lv_disp_init(SDL_Window *window) {
+lv_disp_t *app_lv_disp_init(SDL_Window *window, int ui_scale_percent) {
     int width, height;
     SDL_GetWindowSize(window, &width, &height);
     assert(width > 0 || height > 0);
@@ -22,7 +22,8 @@ lv_disp_t *app_lv_disp_init(SDL_Window *window) {
     param->user_data = window;
     driver->user_data = param;
     driver->draw_buf = draw_buf;
-    driver->dpi = (int) (width / 5.333333);
+    /* Every size in the UI (and the fonts) is in dp, which follow the DPI: a higher DPI makes it all bigger. */
+    driver->dpi = (int) (width / 5.333333 * (ui_scale_percent > 0 ? ui_scale_percent : 100) / 100.0);
     driver->flush_cb = flush_cb;
     driver->hor_res = width;
     driver->ver_res = height;

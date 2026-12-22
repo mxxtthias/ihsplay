@@ -8,6 +8,7 @@ target_sources(ihsplay PRIVATE
         settings/settings.c
         settings/basic.c
         settings/panes.c
+        settings/extra.c
         settings/widgets.c)
 
 add_subdirectory(common)

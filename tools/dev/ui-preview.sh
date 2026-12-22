@@ -42,6 +42,12 @@ fi
 
 run_session() {
     export SDL_AUDIODRIVER=dummy
+    # Own data folder: the real settings of whoever runs this are never touched, and the Computers pane has samples
+    export XDG_DATA_HOME="$OUT_DIR/data"
+    mkdir -p "$XDG_DATA_HOME/mariotaku/ihsplay"
+    key64() { printf "$1%.0s" $(seq 1 32); }
+    printf '1a2b3c4d5e6f7081 %s matthias\nfeedc0de00112233 %s Sala-PC\n' "$(key64 ab)" "$(key64 cd)" \
+        > "$XDG_DATA_HOME/mariotaku/ihsplay/host_keys.txt"
     cd "$BUILD_DIR/app"
     ./ihsplay >"$OUT_DIR/app.log" 2>&1 &
     local app=$!
@@ -52,13 +58,15 @@ run_session() {
     shot 01-home
     key Return; sleep 1                     # open Settings (focus starts on the category list)
     shot 02-settings-streaming
-    key Right; key Down; key Down; key Down # last Streaming row, then DOWN scrolls to the note
-    sleep 1; shot 03-settings-streaming-note
+    key Right; key Down; key Down; key Down; key Down; key Down; key Down; key Down # last Streaming row (Reset)
+    sleep 1; shot 03-settings-streaming-end
     key Left; key Down; shot 04-settings-input
     key Down; shot 05-settings-decoder
-    key Down; shot 06-settings-about
-    key Up; key Up; key Up; key Up          # up to the X button
-    shot 07-settings-close-focused
+    key Down; shot 06-settings-computers
+    key Down; shot 07-settings-interface
+    key Down; shot 08-settings-about
+    key Up; key Up; key Up; key Up; key Up; key Up   # up to the X button
+    shot 09-settings-close-focused
     kill "$app" 2>/dev/null || true
 
     # Screens that normally need a PC: debug builds can open them with sample data (IHSPLAY_PREVIEW, see

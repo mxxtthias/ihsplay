@@ -42,3 +42,12 @@ void host_manager_unregister_listener(host_manager_t *manager, const host_manage
 void host_manager_authorization_request(host_manager_t *manager, const IHS_HostInfo *host, const char *pin);
 
 bool host_manager_authorization_cancel(host_manager_t *manager);
+
+/** How many computers this TV is paired with. */
+int host_manager_paired_count(host_manager_t *manager);
+
+/** The paired computer at this position: its client ID and the name it had when last seen. */
+bool host_manager_paired_get(host_manager_t *manager, int index, uint64_t *client_id, char *name, size_t name_size);
+
+/** Forget the pairing with a computer: the TV needs the PIN again to stream from it. */
+void host_manager_forget(host_manager_t *manager, uint64_t client_id);

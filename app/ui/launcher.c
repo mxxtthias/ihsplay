@@ -8,7 +8,6 @@
 
 #include "hosts/hosts_fragment.h"
 #include "settings/settings.h"
-#include "support/support.h"
 
 #include "lvgl/fonts/bootstrap-icons/symbols.h"
 #include "steam_link_logo.h"
@@ -84,8 +83,6 @@ static void focus_content(lv_event_t *e);
 static void play_btn_key(lv_event_t *e);
 
 static void open_settings(lv_event_t *e);
-
-static void open_support(lv_event_t *e);
 
 static void select_host(lv_event_t *e);
 
@@ -167,8 +164,8 @@ static void constructor(lv_fragment_t *self, void *arg) {
     lv_style_set_border_color(&fragment->styles.option_btn, lv_color_white());
     lv_style_set_border_opa(&fragment->styles.option_btn, LV_OPA_10);
     lv_style_set_radius(&fragment->styles.option_btn, LV_DPX(APP_RADIUS_CARD));
-    lv_style_set_pad_hor(&fragment->styles.option_btn, LV_DPX(28));
-    lv_style_set_pad_ver(&fragment->styles.option_btn, LV_DPX(20));
+    lv_style_set_pad_hor(&fragment->styles.option_btn, LV_DPX(26));
+    lv_style_set_pad_ver(&fragment->styles.option_btn, LV_DPX(10));
 }
 
 static void destructor(lv_fragment_t *self) {
@@ -211,15 +208,6 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_add_event_cb(btn_settings, open_settings, LV_EVENT_CLICKED, fragment);
     lv_obj_add_flag(btn_settings, LV_OBJ_FLAG_EVENT_BUBBLE);
 
-    lv_obj_t *btn_support = lv_btn_create(header);
-    lv_obj_set_size(btn_support, LV_DPX(40), LV_DPX(40));
-    lv_obj_set_style_radius(btn_support, LV_DPX(APP_RADIUS_BTN), 0);
-    lv_obj_t *btn_support_icon = lv_label_create(btn_support);
-    lv_obj_set_style_text_font(btn_support_icon, fragment->app->ui->iconfont.heading3, 0);
-    lv_label_set_text_static(btn_support_icon, BS_SYMBOL_QUESTION_CIRCLE_FILL);
-    lv_obj_center(btn_support_icon);
-    lv_obj_add_event_cb(btn_support, open_support, LV_EVENT_CLICKED, fragment);
-    lv_obj_add_flag(btn_support, LV_OBJ_FLAG_EVENT_BUBBLE);
 
     lv_obj_t *btn_quit = lv_btn_create(header);
     lv_obj_set_size(btn_quit, LV_DPX(40), LV_DPX(40));
@@ -302,12 +290,9 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
                                                    "Connect a controller via Bluetooth", LAUNCH_TRAILING_RADIO);
     fragment->gamepads = gamepads;
 
-    lv_obj_set_dir_focus_obj(btn_settings, LV_DIR_RIGHT, btn_support);
+    lv_obj_set_dir_focus_obj(btn_settings, LV_DIR_RIGHT, btn_quit);
     lv_obj_set_dir_focus_obj(btn_settings, LV_DIR_BOTTOM, btn_steam);
-    lv_obj_set_dir_focus_obj(btn_support, LV_DIR_RIGHT, btn_quit);
-    lv_obj_set_dir_focus_obj(btn_support, LV_DIR_LEFT, btn_settings);
-    lv_obj_set_dir_focus_obj(btn_support, LV_DIR_BOTTOM, btn_steam);
-    lv_obj_set_dir_focus_obj(btn_quit, LV_DIR_LEFT, btn_support);
+    lv_obj_set_dir_focus_obj(btn_quit, LV_DIR_LEFT, btn_settings);
     lv_obj_set_dir_focus_obj(btn_quit, LV_DIR_BOTTOM, btn_steam);
 
     lv_obj_set_dir_focus_obj(btn_steam, LV_DIR_TOP, btn_settings);
@@ -413,13 +398,13 @@ static lv_obj_t *launch_option_create_card(launcher_fragment *fragment, const ch
     lv_obj_set_layout(column, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(column, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(column, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(column, LV_DPX(6), 0);
+    lv_obj_set_style_pad_row(column, LV_DPX(4), 0);
 
     lv_obj_t *icon_obj = lv_img_create(column);
     lv_obj_add_style(icon_obj, &fragment->styles.option_icon, 0);
-    lv_obj_set_style_text_font(icon_obj, fragment->app->ui->iconfont.heading1, 0);
+    lv_obj_set_style_text_font(icon_obj, fragment->app->ui->iconfont.heading2, 0);
     lv_img_set_src(icon_obj, icon);
-    lv_obj_set_style_pad_bottom(icon_obj, LV_DPX(10), 0);
+    lv_obj_set_style_pad_bottom(icon_obj, LV_DPX(6), 0);
 
     lv_obj_t *title_obj = lv_label_create(column);
     lv_obj_set_width(title_obj, LV_PCT(100));
@@ -526,11 +511,6 @@ static void play_btn_key(lv_event_t *e) {
 static void open_settings(lv_event_t *e) {
     launcher_fragment *fragment = lv_event_get_user_data(e);
     app_ui_push_fragment(fragment->app->ui, &settings_fragment_class, NULL);
-}
-
-static void open_support(lv_event_t *e) {
-    launcher_fragment *fragment = lv_event_get_user_data(e);
-    app_ui_push_fragment(fragment->app->ui, &support_fragment_class, NULL);
 }
 
 static void select_host(lv_event_t *e) {

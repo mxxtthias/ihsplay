@@ -29,6 +29,16 @@ typedef struct app_settings_t {
     int host_bitrate_count;
     /** Keep decoding after a lost video frame (the picture may smear) instead of freezing until the next keyframe. */
     bool keep_playing_after_loss;
+    /** Largest picture asked of the host: 720 or 1080 lines (the width follows at 16:9). */
+    int max_height;
+    /** Frames per second asked of the host: 30 or 60. */
+    int max_fps;
+    /** 0: HEVC when this TV can decode it (sharper at the same bitrate), 1: H.264 only. */
+    int codec_mode;
+    /** Steam's quality preference: -1 automatic, 1 fast, 2 balanced, 3 beautiful. */
+    int quality;
+    /** Size of everything on screen in percent: 100, 108 or 115. It is read once when the app starts. */
+    int ui_scale;
 } app_settings_t;
 
 void app_settings_init(app_settings_t *settings, const os_info_t *os_info);
@@ -43,6 +53,9 @@ void app_settings_set_bitrate_for_host(app_settings_t *settings, uint64_t host_i
 
 /** Is this bitrate something the stream can be asked for? */
 bool app_settings_bitrate_valid(int kbps);
+
+/** Back to the defaults for everything that can be changed in Settings. Paired computers are not touched. */
+void app_settings_reset_streaming(app_settings_t *settings);
 
 /** Write the streaming settings (input, pointer, bitrate, keep playing) where they are read from at the next start. */
 void app_settings_save_streaming(const app_settings_t *settings);

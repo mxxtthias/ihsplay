@@ -26,6 +26,8 @@ static const settings_pane_entry_t settings_panes[] = {
         {BS_SYMBOL_DISPLAY,                "Streaming", &settings_basic_fragment_class},
         {BS_SYMBOL_CONTROLLER,             "Input",     &settings_input_fragment_class},
         {BS_SYMBOL_TV,                     "Decoder",   &settings_decoder_fragment_class},
+        {BS_SYMBOL_WINDOW_DESKTOP,         "Computers", &settings_computers_fragment_class},
+        {BS_SYMBOL_GEAR_FILL,              "Interface", &settings_interface_fragment_class},
         {BS_SYMBOL_QUESTION_CIRCLE_FILL,   "About",     &settings_about_fragment_class},
 };
 #define SETTINGS_PANE_COUNT ((int) (sizeof(settings_panes) / sizeof(settings_panes[0])))
@@ -129,10 +131,14 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
 
     lv_obj_t *nav = lv_obj_create(content);
     lv_obj_remove_style_all(nav);
-    lv_obj_clear_flag(nav, LV_OBJ_FLAG_SCROLLABLE);
-    /* Category buttons span the full column width, so their focus halos need to draw outside it. */
-    lv_obj_add_flag(nav, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    lv_obj_set_size(nav, LV_DPX(240), LV_PCT(100));
+    /* The list scrolls (and follows the focus) when the categories don't fit: with a bigger interface size, or with
+     * more categories, they can be taller than the screen. The side padding leaves room for the focus glow. */
+    lv_obj_add_flag(nav, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(nav, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(nav, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_style_pad_hor(nav, LV_DPX(8), 0);
+    lv_obj_set_style_pad_ver(nav, LV_DPX(4), 0);
+    lv_obj_set_size(nav, LV_DPX(256), LV_PCT(100));
     lv_obj_set_layout(nav, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(nav, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(nav, LV_DPX(10), 0);

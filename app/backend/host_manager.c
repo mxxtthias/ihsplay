@@ -29,6 +29,8 @@ struct host_manager_t {
 typedef struct host_key_t {
     uint64_t client_id;
     uint8_t key[32];
+    /** Name of the computer when it was last seen, for the list of paired computers. */
+    char name[64];
 } host_key_t;
 
 #define HOST_KEYS_FILE "host_keys.txt"
@@ -248,6 +250,12 @@ static void client_host_discovered_main(app_t *app, void *data) {
     }
     assert(info != NULL);
     *info = *host;
+    // Keep the name of a paired computer up to date for the list in Settings (it can be renamed on the PC)
+    host_key_t *paired = host_keys_find(manager, host->clientId);
+    if (paired != NULL && host->hostname[0] != '\0' && SDL_strcmp(paired->name, host->hostname) != 0) {
+        SDL_snprintf(paired->name, sizeof(paired->name), "%s", host->hostname);
+        host_keys_save(manager);
+    }
     SDL_free(host);
 
     listeners_list_notify(manager->listeners, host_manager_listener_t, hosts_changed, hosts, change_type,
@@ -280,6 +288,7 @@ static void client_authorization_success_main(app_t *app, void *data) {
         host_key->client_id = result->host.clientId;
     }
     SDL_memcpy(host_key->key, result->secret_key, sizeof(host_key->key));
+    SDL_snprintf(host_key->name, sizeof(host_key->name), "%s", result->host.hostname);
     host_keys_save(manager);
     listeners_list_notify(manager->listeners, host_manager_listener_t, authorized, &result->host,
                           result->steam_id);
@@ -296,15 +305,20 @@ static host_key_t *host_keys_find(host_manager_t *manager, uint64_t client_id) {
     return NULL;
 }
 
-/* One host per line: client ID and secret key, both in hex. */
+/* One host per line: client ID and secret key, both in hex, then the name of the computer if it is known. */
 static void host_keys_load(host_manager_t *manager) {
     FILE *file = app_data_fopen(HOST_KEYS_FILE, "r", NULL, 0);
     if (file == NULL) return;
-    uint64_t client_id;
-    char key_hex[65];
-    while (fscanf(file, "%" SCNx64 " %64s", &client_id, key_hex) == 2) {
+    char line[256];
+    while (fgets(line, sizeof(line), file) != NULL) {
+        uint64_t client_id;
+        char key_hex[65];
+        char name[64] = "";
+        // Older files have only the two first fields; the computer's name is the rest of the line when present
+        if (sscanf(line, "%" SCNx64 " %64s %63[^\n]", &client_id, key_hex, name) < 2) continue;
         if (SDL_strlen(key_hex) != 64) continue;
         host_key_t entry = {.client_id = client_id};
+        SDL_snprintf(entry.name, sizeof(entry.name), "%s", name);
         bool valid = true;
         for (int i = 0; i < 32 && valid; ++i) {
             unsigned int byte;
@@ -316,6 +330,32 @@ static void host_keys_load(host_manager_t *manager) {
     }
     fclose(file);
     commons_log_info("Hosts", "Loaded %d paired host key(s)", array_list_size(manager->host_keys));
+}
+
+int host_manager_paired_count(host_manager_t *manager) {
+    return array_list_size(manager->host_keys);
+}
+
+bool host_manager_paired_get(host_manager_t *manager, int index, uint64_t *client_id, char *name, size_t name_size) {
+    if (index < 0 || index >= array_list_size(manager->host_keys)) {
+        return false;
+    }
+    const host_key_t *item = array_list_get(manager->host_keys, index);
+    *client_id = item->client_id;
+    SDL_snprintf(name, name_size, "%s", item->name);
+    return true;
+}
+
+void host_manager_forget(host_manager_t *manager, uint64_t client_id) {
+    for (int i = 0, j = array_list_size(manager->host_keys); i < j; ++i) {
+        const host_key_t *item = array_list_get(manager->host_keys, i);
+        if (item->client_id == client_id) {
+            array_list_remove(manager->host_keys, i);
+            host_keys_save(manager);
+            commons_log_info("Hosts", "Forgot the pairing with host %" PRIx64, client_id);
+            return;
+        }
+    }
 }
 
 static void host_keys_save(host_manager_t *manager) {
@@ -331,6 +371,9 @@ static void host_keys_save(host_manager_t *manager) {
         fprintf(file, "%" PRIx64 " ", item->client_id);
         for (int k = 0; k < 32; ++k) {
             fprintf(file, "%02x", item->key[k]);
+        }
+        if (item->name[0] != '\0') {
+            fprintf(file, " %s", item->name);
         }
         fputc('\n', file);
     }

@@ -456,17 +456,18 @@ static void session_configuring(IHS_Session *session, IHS_SessionConfig *config,
     (void) session;
     stream_manager_t *manager = (stream_manager_t *) context;
     assert (manager->media != NULL);
-    config->enableHevc = stream_media_supports_hevc(manager->media);
+    // HEVC when the TV decodes it, unless the user asked for H.264 only
+    config->enableHevc = stream_media_supports_hevc(manager->media) && manager->app->settings->codec_mode == 0;
     // Same defaults as tizen-steam-link. FEC rebuilds one lost packet per video message instead of costing a
     // keyframe, and 20 Mbit/s (Moonlight's default for 1080p60) keeps keyframes small enough to arrive whole on
     // Wi-Fi; the old fixed 30 Mbit/s lost a packet of almost every keyframe.
     config->enableFec = true;
-    config->quality = 2;
+    config->quality = manager->app->settings->quality;
     // The bitrate remembered for this PC, or the general one if it has none of its own
     config->bitrateKbps = app_settings_bitrate_for_host(manager->app->settings, manager->app->settings->selected_host_id);
-    config->maxWidth = 1920;
-    config->maxHeight = 1080;
-    config->maxFramerate = 60;
+    config->maxHeight = manager->app->settings->max_height;
+    config->maxWidth = config->maxHeight * 16 / 9;
+    config->maxFramerate = manager->app->settings->max_fps;
     config->keepPlayingAfterLoss = manager->app->settings->keep_playing_after_loss;
     commons_log_info("StreamManager", "Session config (host %llu): hevc=%d fec=%d quality=%d bitrate=%d kbps max=%dx%d@%d fps"
                                       " keepPlaying=%d",
