@@ -100,6 +100,9 @@ jobs:
       - name: Patch ihslib (send the disconnect request only once)
         run: git -C core apply --whitespace=nowarn ../tools/patches/ihslib-disconnect-once.patch
 
+      - name: Patch ihslib (stability fixes from upstream)
+        run: git -C core apply --whitespace=nowarn ../tools/patches/ihslib-stability.patch
+
       - name: Build
         env:
           TOOLCHAIN_FILE: /tmp/arm-webos-linux-gnueabi_sdk-buildroot/usr/share/buildroot/toolchainfile.cmake
