@@ -1,0 +1,150 @@
+diff --git a/src/session/channels/channel.c b/src/session/channels/channel.c
+index 09a81d6..c5de5bb 100644
+--- a/src/session/channels/channel.c
++++ b/src/session/channels/channel.c
+@@ -208,8 +208,18 @@ void IHS_SessionChannelPacketAck(IHS_SessionChannel *channel, int32_t packetId,
+ 
+ static bool SessionChannelQueueFramePackets(IHS_SessionChannel *channel, IHS_SessionFrame *frame, size_t bodyLimit,
+                                             bool enableRetransmit) {
+-    int fragmentSize = (int) (frame->body.size / bodyLimit + 1);
+-    assert(fragmentSize <= INT16_MAX);
++    /*
++     * The head packet advertises how many packets FOLLOW it, not how many there are in total.
++     * Steam's CStreamPacket::AddToOutgoingPacketWindow @ 0x25a068 sets it to
++     * ceil(payload / maxPayload) - 1 and numbers the followers from 0; both reassemblers — ours in
++     * IHS_SessionPacketsWindowPoll and Steam's PopHeadOfPacketWindow @ 0x25a344 — then consume
++     * fragmentId + 1 packets. The old expression (size / bodyLimit + 1) over-counted by two on a
++     * clean multiple and by one otherwise, leaving the peer waiting on fragments never sent.
++     */
++    size_t totalPackets = (frame->body.size + bodyLimit - 1) / bodyLimit;
++    assert(totalPackets >= 1);
++    assert(totalPackets - 1 <= INT16_MAX);
++    int fragmentSize = (int) (totalPackets - 1);
+     int16_t fragmentId = -1;
+     while (frame->body.size != 0) {
+         size_t packetBodySize = frame->body.size > bodyLimit ? bodyLimit : frame->body.size;
+@@ -220,6 +230,13 @@ static bool SessionChannelQueueFramePackets(IHS_SessionChannel *channel, IHS_Ses
+         } else {
+             packet.header.fragmentId = fragmentId;
+             packet.header.type = FragmentedPacketType(packet.header.type);
++            /*
++             * Followers need their own consecutive ids. The receiving window is indexed by packetId
++             * (ours in IHS_SessionPacketsWindowAdd, Steam's in AccessPacket @ 0x25a344, which walks
++             * head + 1 ... head + fragmentCount), so reusing the head's id lands every fragment in
++             * the same slot and all but the first are discarded as duplicates.
++             */
++            packet.header.packetId = IHS_SessionChannelNextPacketId(channel);
+         }
+         IHS_SessionPacketBodyInitialize(&packet.body, packet.header.hasCrc);
+         IHS_BufferAppendMem(&packet.body, IHS_BufferPointer(&frame->body), packetBodySize);
+diff --git a/src/session/channels/video/ch_data_video.c b/src/session/channels/video/ch_data_video.c
+index 9dbe672..c189dd3 100644
+--- a/src/session/channels/video/ch_data_video.c
++++ b/src/session/channels/video/ch_data_video.c
+@@ -53,7 +53,6 @@ typedef struct IHS_SessionChannelVideo {
+         uint64_t waitingKeyFrame;
+         uint64_t lastLossReport;
+         uint64_t lastStatsTime;
+-        bool frameStarted;
+         bool frameFinished;
+     } states;
+     struct {
+@@ -305,7 +304,10 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
+         IHS_BufferClear(&videoCh->frame.buffer, false);
+         videoCh->frame.flags = 0;
+         videoCh->states.frameFinished = false;
+-        videoCh->states.frameStarted = false;
++        // Defensive: the happy path resets this inside AssembleFrame when the last fragment carries
++        // SubFrameAdvance|FrameFinish. A frame that finishes without that combo would otherwise leave
++        // a stale counter and stall the next frame until a keyframe arrives.
++        videoCh->frame.expectedSubFrameStart = 0;
+         videoCh->states.frameCounter++;
+         if (result == IHS_StreamVideoSubmitReportLost) {
+             // After the buffer cleanup, so the reset sees the same state a fresh frame would.
+@@ -422,7 +424,6 @@ static void ApplyDecoderReset(IHS_SessionChannel *channel) {
+     IHS_SessionLogLimited(channel->session, IHS_LogLevelWarn, "Video", "Decoder reset, request keyframe");
+     DiscardPending(videoCh);
+     videoCh->states.frameFinished = false;
+-    videoCh->states.frameStarted = false;
+     videoCh->states.waitingKeyFrame = IHS_TimerNow();
+     // Second request of the pair. HandlePendingResets sends one once the reset completes, on top of
+     // the one FinalDecode @ 0x203844 already sent from the decoder thread; this is the one that
+diff --git a/src/session/session.c b/src/session/session.c
+index 44cabc4..dc8e163 100644
+--- a/src/session/session.c
++++ b/src/session/session.c
+@@ -386,8 +386,11 @@ static void SessionSendWorker(void *context) {
+         QueuedPacket *queued;
+         // Poll the first item in the queue
+         while ((queued = IHS_QueuePoll(session->sendQueue)) == NULL) {
+-            // Wait till someone add item into the queue
+-            IHS_CondWait(session->sendQueueCond, session->sendQueueMutex);
++            // Wait till someone add item into the queue. Check for the interruption with the mutex held first: it may
++            // have come after the check above, and its signal would be missed.
++            if (!session->base.interrupted) {
++                IHS_CondWait(session->sendQueueCond, session->sendQueueMutex);
++            }
+             if (session->base.interrupted) {
+                 IHS_MutexUnlock(session->sendQueueMutex);
+                 return;
+diff --git a/src/session/window.c b/src/session/window.c
+index 293ac0a..a52df8c 100644
+--- a/src/session/window.c
++++ b/src/session/window.c
+@@ -131,20 +131,46 @@ bool IHS_SessionPacketsWindowAdd(IHS_SessionPacketsWindow *window, IHS_SessionPa
+ }
+ 
+ bool IHS_SessionPacketsWindowPoll(IHS_SessionPacketsWindow *window, IHS_SessionFrame *frame) {
+-    uint16_t size = IHS_SessionPacketsWindowSize(window);
+-    if (size == 0) {
+-        return false;
+-    }
+-    assert(window->head.pos >= 0);
+-    IHS_SessionWindowItem *head = &window->data[window->head.pos % window->capacity];
++    uint16_t size;
++    IHS_SessionWindowItem *head;
++    int packetsCount;
++    /*
++     * Loops only to skip malformed heads. Every iteration either returns or consumes one slot, so
++     * it is bounded by the window size.
++     */
++    for (;;) {
++        size = IHS_SessionPacketsWindowSize(window);
++        if (size == 0) {
++            return false;
++        }
++        assert(window->head.pos >= 0);
++        head = &window->data[window->head.pos % window->capacity];
+ 
+-    /* Must start from packet head */
+-    if (!FrameItemIsHead(head)) {
+-        return false;
++        /* Must start from packet head */
++        if (!FrameItemIsHead(head)) {
++            return false;
++        }
++
++        /*
++         * fragmentId is signed and comes straight off the wire with no validation, so a corrupt or
++         * hostile datagram can make this zero or negative. Both are fatal if trusted: a count of 0
++         * leaves head.pos where it is while still reporting a frame, which spins the data thread
++         * forever, and a negative count drives head.pos below zero into an out-of-bounds index.
++         * Drop the head and carry on; the channel notices the gap through its own sequence check
++         * and asks for a keyframe.
++         */
++        packetsCount = 1 + head->header.fragmentId;
++        if (packetsCount > 0) {
++            break;
++        }
++        FrameItemRecycle(head);
++        window->head.pos = window->head.pos + 1;
++        if (window->head.pos > window->capacity) {
++            window->head.pos = window->head.pos % window->capacity;
++        }
+     }
+ 
+     /* Must have size enough for all fragments */
+-    int packetsCount = 1 + head->header.fragmentId;
+     if (size < packetsCount) {
+         return false;
+     }
