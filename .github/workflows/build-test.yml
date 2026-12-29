@@ -103,6 +103,9 @@ jobs:
       - name: Patch ihslib (stability fixes from upstream)
         run: git -C core apply --whitespace=nowarn ../tools/patches/ihslib-stability.patch
 
+      - name: Patch ihslib (Smooth video)
+        run: git -C core apply --whitespace=nowarn ../tools/patches/ihslib-smooth-video.patch
+
       - name: Build
         env:
           TOOLCHAIN_FILE: /tmp/arm-webos-linux-gnueabi_sdk-buildroot/usr/share/buildroot/toolchainfile.cmake
