@@ -29,6 +29,8 @@ typedef struct app_settings_t {
     int host_bitrate_count;
     /** Keep decoding after a lost video frame (the picture may smear) instead of freezing until the next keyframe. */
     bool keep_playing_after_loss;
+    /** Hand video frames over in step with the TV's refreshes: smoother motion for about one frame of delay. */
+    bool smooth_video;
     /** Largest picture asked of the host: 720 or 1080 lines (the width follows at 16:9). */
     int max_height;
     /** Frames per second asked of the host: 30 or 60. */

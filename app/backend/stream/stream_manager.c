@@ -143,6 +143,8 @@ bool stream_manager_start_session(stream_manager_t *manager, const IHS_SessionIn
     manager->input_blocked = false;
     manager->input_unblocked_ticks = 0;
     manager->requested_disconnect = false;
+    manager->mouse_mode = false;
+    manager->cursor_serial = 0;
 
     stream_media_session_t *media = stream_media_create(manager);
     manager->media = media;
@@ -240,6 +242,24 @@ void stream_manager_handle_event(stream_manager_t *manager, const SDL_Event *eve
             break;
         }
     }
+    if (manager->mouse_mode && !manager->overlay_opened) {
+        switch (event->type) {
+            case SDL_CONTROLLERAXISMOTION:
+            case SDL_CONTROLLERBUTTONDOWN:
+            case SDL_CONTROLLERBUTTONUP:
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+            case SDL_CONTROLLERTOUCHPADDOWN:
+            case SDL_CONTROLLERTOUCHPADMOTION:
+            case SDL_CONTROLLERTOUCHPADUP:
+#endif
+                listeners_list_notify(manager->listeners, stream_manager_listener_t, controller_input, event);
+                return;
+            case SDL_CONTROLLERDEVICEREMOVED:
+                // Releases any button held by mouse mode, and still reaches the host below
+                listeners_list_notify(manager->listeners, stream_manager_listener_t, controller_input, event);
+                break;
+        }
+    }
     if (manager->app->settings->enable_input) {
         IHS_HIDHandleSDLEvent(manager->session, event);
     }
@@ -331,6 +351,47 @@ bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened) {
 void stream_manager_set_capture_size(stream_manager_t *manager, int width, int height) {
     manager->capture_width = width;
     manager->capture_height = height;
+}
+
+void stream_manager_set_mouse_mode(stream_manager_t *manager, bool enabled) {
+    app_assert_main_thread(manager->app);
+    if (manager->state != STREAM_MANAGER_STATE_STREAMING || manager->mouse_mode == enabled) {
+        return;
+    }
+    manager->mouse_mode = enabled;
+    if (enabled) {
+        // Nothing may stay pressed in the game while the controller is used as a mouse
+        IHS_HIDResetSDLGameControllers(manager->session);
+    }
+    commons_log_info("Streaming", "Mouse mode %s", enabled ? "on" : "off");
+}
+
+bool stream_manager_is_mouse_mode(const stream_manager_t *manager) {
+    return manager->state == STREAM_MANAGER_STATE_STREAMING && manager->mouse_mode;
+}
+
+void stream_manager_send_mouse_position(stream_manager_t *manager, int x, int y) {
+    if (manager->state != STREAM_MANAGER_STATE_STREAMING || manager->input_blocked ||
+        manager->viewport_width <= 0 || manager->viewport_height <= 0) {
+        return;
+    }
+    float w = (float) manager->viewport_width, h = (float) manager->viewport_height;
+    float dst_w = w, dst_h = h;
+    if (manager->capture_width > 0 && manager->capture_height > 0) {
+        // The picture keeps its aspect ratio, so leave out the black bars
+        float scale = SDL_min(w / (float) manager->capture_width, h / (float) manager->capture_height);
+        dst_w = (float) manager->capture_width * scale;
+        dst_h = (float) manager->capture_height * scale;
+    }
+    float nx = ((float) x - (w - dst_w) / 2.0f) / dst_w;
+    float ny = ((float) y - (h - dst_h) / 2.0f) / dst_h;
+    IHS_SessionSendMousePosition(manager->session, SDL_clamp(nx, 0.0f, 1.0f), SDL_clamp(ny, 0.0f, 1.0f));
+}
+
+unsigned stream_manager_get_cursor(const stream_manager_t *manager, int *x, int *y) {
+    *x = manager->cursor_x;
+    *y = manager->cursor_y;
+    return manager->cursor_serial;
 }
 
 bool stream_manager_is_active(const stream_manager_t *manager) {
@@ -468,6 +529,12 @@ static void session_configuring(IHS_Session *session, IHS_SessionConfig *config,
     config->maxHeight = manager->app->settings->max_height;
     config->maxWidth = config->maxHeight * 16 / 9;
     config->maxFramerate = manager->app->settings->max_fps;
+    // The library follows a 60 Hz TV, so this needs a 60 fps stream
+    config->syncToDisplay = manager->app->settings->smooth_video && manager->app->settings->max_fps != 30;
+    if (config->syncToDisplay) {
+        config->maxFramerate = 60;
+    }
+    commons_log_info("StreamManager", "Smooth video: %s", config->syncToDisplay ? "on" : "off");
     config->keepPlayingAfterLoss = manager->app->settings->keep_playing_after_loss;
     commons_log_info("StreamManager", "Session config (host %llu): hevc=%d fec=%d quality=%d bitrate=%d kbps max=%dx%d@%d fps"
                                       " keepPlaying=%d",
@@ -569,6 +636,9 @@ static void session_show_cursor_main(app_t *app, void *context) {
     stream_manager_t *manager = app->stream_manager;
     SDL_Point *point = context;
     input_manager_ignore_next_mouse_movement(manager->app->input_manager);
+    manager->cursor_x = point->x;
+    manager->cursor_y = point->y;
+    manager->cursor_serial++;
 //    SDL_WarpMouseInWindow(app->ui->window, point->x, point->y);
     free(context);
 }

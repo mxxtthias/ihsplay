@@ -25,11 +25,13 @@ WIDTH="${WIDTH:-1920}"
 HEIGHT="${HEIGHT:-1080}"
 
 if [ "${1:-}" != "--session" ]; then
-# Same ihslib patch the webOS build applies (skipped when it is already applied)
-PATCH="$ROOT/tools/patches/ihslib-disconnect-once.patch"
-if [ -f "$PATCH" ] && git -C "$ROOT/core" apply --check "$PATCH" 2>/dev/null; then
-    git -C "$ROOT/core" apply --whitespace=nowarn "$PATCH"
-fi
+# Same ihslib patches the webOS build applies, in the same order (skipped when already applied)
+for NAME in ihslib-disconnect-once ihslib-stability ihslib-smooth-video; do
+    PATCH="$ROOT/tools/patches/$NAME.patch"
+    if [ -f "$PATCH" ] && git -C "$ROOT/core" apply --check "$PATCH" 2>/dev/null; then
+        git -C "$ROOT/core" apply --whitespace=nowarn "$PATCH"
+    fi
+done
 
 if [ ! -f "$BUILD_DIR/build.ninja" ]; then
     cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Debug

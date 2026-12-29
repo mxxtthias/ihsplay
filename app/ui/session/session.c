@@ -10,6 +10,7 @@
 #include "array_list.h"
 #include "backend/stream_manager.h"
 #include "streaming_overlay.h"
+#include "mouse_mode.h"
 #include "backend/host_manager.h"
 #include "connection_progress.h"
 #include "backend/input_manager.h"
@@ -51,6 +52,7 @@ typedef struct session_fragment_t {
     bool cursor_visible;
 
     lv_fragment_t *overlay;
+    mouse_mode_t *mouse_mode;
 
     lv_obj_t *overlay_hint;
     lv_obj_t *overlay_progress;
@@ -90,6 +92,8 @@ const lv_fragment_class_t session_fragment_class = {
         .instance_size = sizeof(session_fragment_t)
 };
 
+static void session_controller_input(const SDL_Event *event, void *context);
+
 static void session_connected_main(const IHS_SessionInfo *info, void *context);
 
 static void session_disconnected_main(const IHS_SessionInfo *info, bool requested, bool timed_out, void *context);
@@ -103,6 +107,7 @@ const static stream_manager_listener_t stream_manager_listener = {
         .disconnected = session_disconnected_main,
         .overlay_progress = session_overlay_progress,
         .overlay_progress_finished = session_overlay_progress_finished,
+        .controller_input = session_controller_input,
 };
 
 
@@ -227,6 +232,7 @@ static void obj_created(lv_fragment_t *self, lv_obj_t *obj) {
     LV_UNUSED(obj);
     session_fragment_t *fragment = (session_fragment_t *) self;
 
+    fragment->mouse_mode = mouse_mode_create(fragment->app, fragment->base.obj);
     fragment->overlay = lv_fragment_create(&connection_progress_class, fragment->app);
     lv_fragment_manager_replace(fragment->base.child_manager, fragment->overlay, &fragment->base.obj);
 
@@ -258,6 +264,8 @@ static void obj_will_delete(lv_fragment_t *self, lv_obj_t *obj) {
     app_ui_set_ignore_keys(fragment->app->ui, false);
 
     stream_manager_unregister_listener(fragment->app->stream_manager, &stream_manager_listener);
+    mouse_mode_destroy(fragment->mouse_mode);
+    fragment->mouse_mode = NULL;
     if (fragment->start_timer != NULL) {
         lv_timer_del(fragment->start_timer);
         fragment->start_timer = NULL;
@@ -299,6 +307,13 @@ static bool event_cb(lv_fragment_t *self, int code, void *userdata) {
             break;
     }
     return false;
+}
+
+static void session_controller_input(const SDL_Event *event, void *context) {
+    session_fragment_t *fragment = (session_fragment_t *) context;
+    if (fragment->mouse_mode != NULL) {
+        mouse_mode_handle_controller(fragment->mouse_mode, event);
+    }
 }
 
 static void session_connected_main(const IHS_SessionInfo *info, void *context) {

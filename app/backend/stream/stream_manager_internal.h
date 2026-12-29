@@ -46,4 +46,8 @@ struct stream_manager_t {
     int viewport_width, viewport_height;
     int capture_width, capture_height;
     int overlay_height;
+
+    bool mouse_mode;
+    int cursor_x, cursor_y;
+    unsigned cursor_serial;
 };

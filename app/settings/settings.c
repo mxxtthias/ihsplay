@@ -74,6 +74,7 @@ void app_settings_reset_streaming(app_settings_t *settings) {
     settings->bitrate_kbps = STREAM_BITRATE_KBPS;
     settings->host_bitrate_count = 0;
     settings->keep_playing_after_loss = STREAM_KEEP_PLAYING_AFTER_LOSS != 0;
+    settings->smooth_video = false;
     settings->max_height = 1080;
     settings->max_fps = 60;
     settings->codec_mode = 0;
@@ -101,6 +102,8 @@ static void streaming_load(app_settings_t *settings) {
             if (app_settings_bitrate_valid(value)) {
                 settings->bitrate_kbps = value;
             }
+        } else if (sscanf(line, "smooth_video=%d", &value) == 1) {
+            settings->smooth_video = value != 0;
         } else if (sscanf(line, "keep_playing=%d", &value) == 1) {
             settings->keep_playing_after_loss = value != 0;
         } else if (sscanf(line, "enable_input=%d", &value) == 1) {
@@ -146,6 +149,7 @@ void app_settings_save_streaming(const app_settings_t *settings) {
             settings->enable_input ? 1 : 0, settings->relmouse ? 1 : 0);
     fprintf(file, "max_height=%d\nmax_fps=%d\ncodec=%d\nquality=%d\nui_scale=%d\n", settings->max_height,
             settings->max_fps, settings->codec_mode, settings->quality, settings->ui_scale);
+    fprintf(file, "smooth_video=%d\n", settings->smooth_video ? 1 : 0);
     for (int i = 0; i < settings->host_bitrate_count; i++) {
         fprintf(file, "host_bitrate=%llu:%d\n", (unsigned long long) settings->host_bitrates[i].host_id,
                 settings->host_bitrates[i].kbps);
@@ -169,6 +173,7 @@ void app_settings_init(app_settings_t *settings, const os_info_t *os_info) {
 #endif
     settings->bitrate_kbps = STREAM_BITRATE_KBPS;
     settings->keep_playing_after_loss = STREAM_KEEP_PLAYING_AFTER_LOSS != 0;
+    settings->smooth_video = false;
     settings->max_height = 1080;
     settings->max_fps = 60;
     settings->codec_mode = 0;

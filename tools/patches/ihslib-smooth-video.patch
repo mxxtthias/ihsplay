@@ -1,0 +1,524 @@
+diff --git a/include/ihslib/session.h b/include/ihslib/session.h
+index 60f68fe..57754bc 100644
+--- a/include/ihslib/session.h
++++ b/include/ihslib/session.h
+@@ -80,6 +80,12 @@ typedef struct IHS_SessionConfig {
+      * of dropping them until a keyframe comes. The picture may smear until the keyframe lands.
+      */
+     bool keepPlayingAfterLoss;
++    /**
++     * Hand video frames over in step with the display's refreshes, for smoother motion at the price of some delay.
++     * Needs IHS_StreamVideoCallbacks.waiting, and has no effect if that doesn't show a steady rhythm. Works best if
++     * maxFramerate is the display's refresh rate.
++     */
++    bool syncToDisplay;
+ } IHS_SessionConfig;
+ 
+ typedef struct IHS_StreamSessionCallbacks {
+diff --git a/include/ihslib/video.h b/include/ihslib/video.h
+index 83aae08..3bf7ba0 100644
+--- a/include/ihslib/video.h
++++ b/include/ihslib/video.h
+@@ -129,4 +129,11 @@ typedef struct IHS_StreamVideoCallbacks {
+      * post-override rate. `value == 0` means override cleared. May be NULL.
+      */
+     void (*setBitrateOverride)(IHS_Session *session, int32_t value, void *context);
++
++    /**
++     * Optional, only used if IHS_SessionConfig.syncToDisplay is set. Called about once per millisecond, also from
++     * another thread than the other callbacks. Never called before the first submit, or after stop.
++     * @return Number of submitted frames that still wait to be displayed, or negative if unknown
++     */
++    int (*waiting)(IHS_Session *session, void *context);
+ } IHS_StreamVideoCallbacks;
+\ No newline at end of file
+diff --git a/src/session/channels/ch_control_negotiation.c b/src/session/channels/ch_control_negotiation.c
+index a0b0613..645b95c 100644
+--- a/src/session/channels/ch_control_negotiation.c
++++ b/src/session/channels/ch_control_negotiation.c
+@@ -85,6 +85,7 @@ static void OnNegotiationInit(IHS_SessionChannel *channel, const CNegotiationIni
+         session->callbacks.session->configuring(session, &ihsConf, session->callbackContexts.session);
+     }
+     session->keepPlayingAfterLoss = ihsConf.keepPlayingAfterLoss;
++    session->syncToDisplay = ihsConf.syncToDisplay;
+ 
+     EStreamAudioCodec audioCodec = k_EStreamAudioCodecNone;
+     EStreamVideoCodec videoCodec = k_EStreamVideoCodecNone;
+diff --git a/src/session/channels/ch_data.c b/src/session/channels/ch_data.c
+index 6db493a..4586a58 100644
+--- a/src/session/channels/ch_data.c
++++ b/src/session/channels/ch_data.c
+@@ -24,6 +24,7 @@
+  */
+ 
+ #include <stdio.h>
++#include <time.h>
+ 
+ #include "ch_data.h"
+ #include "endianness.h"
+@@ -104,7 +105,13 @@ void IHS_SessionChannelDataReceived(IHS_SessionChannel *channel, IHS_SessionPack
+     }
+     IHS_SessionPacketType type = packet->header.type;
+     assert(type == IHS_SessionPacketTypeUnreliable || type == IHS_SessionPacketTypeUnreliableFrag);
++    const double now = IHS_SessionChannelDataNow();
+     IHS_MutexLock(dataCh->windowLock);
++    // The other packets of a frame don't have its ID. If they come out of order, the time is only a little off.
++    if (type == IHS_SessionPacketTypeUnreliable && packet->body.size >= 3) {
++        IHS_ReadUInt16LE(IHS_BufferPointerAt(&packet->body, 1), &dataCh->arrivals.frameId);
++    }
++    dataCh->arrivals.times[dataCh->arrivals.frameId % 64] = now;
+     if (!IHS_SessionPacketsWindowAdd(dataCh->window, packet)) {
+         IHS_SessionLogLimited(channel->session, IHS_LogLevelWarn, "Data",
+                        "%s channel: packet %u doesn't fit the window (%u free), starting over",
+@@ -174,6 +181,21 @@ void IHS_SessionChannelDataStopped(IHS_SessionChannel *channel) {
+     DataThreadInterrupt((IHS_SessionChannelData *) channel);
+ }
+ 
++double IHS_SessionChannelDataNow(void) {
++    struct timespec tp;
++    clock_gettime(CLOCK_MONOTONIC, &tp);
++    return (double) tp.tv_sec * 1000 + (double) tp.tv_nsec / 1000000;
++}
++
++double IHS_SessionChannelDataArrival(IHS_SessionChannelData *channel, uint16_t frameId) {
++    IHS_MutexLock(channel->windowLock);
++    const double arrival = channel->arrivals.times[frameId % 64];
++    IHS_MutexUnlock(channel->windowLock);
++    const double now = IHS_SessionChannelDataNow();
++    // Nothing waits this long, so it's from an older frame
++    return arrival > now || now - arrival > 500 ? now : arrival;
++}
++
+ size_t IHS_SessionChannelDataFrameHeaderParse(IHS_SessionDataFrameHeader *header, const IHS_Buffer *data) {
+     size_t offset = 0;
+     offset += IHS_ReadUInt16LE(IHS_BufferPointerAt(data, offset), &header->id);
+diff --git a/src/session/channels/ch_data.h b/src/session/channels/ch_data.h
+index 07819df..58b5b7c 100644
+--- a/src/session/channels/ch_data.h
++++ b/src/session/channels/ch_data.h
+@@ -58,6 +58,11 @@ typedef struct IHS_SessionChannelData {
+     uint32_t seqFirst;
+     uint32_t seqHighest;
+     uint32_t seqReceived;
++    /** When the latest packet of each recent frame was received. Guarded by windowLock */
++    struct {
++        uint16_t frameId;
++        double times[64];
++    } arrivals;
+ } IHS_SessionChannelData;
+ 
+ typedef struct IHS_SessionChannelDataClass {
+@@ -87,4 +92,12 @@ void IHS_SessionChannelDataLost(IHS_SessionChannel *channel);
+ 
+ void IHS_SessionChannelDataStopped(IHS_SessionChannel *channel);
+ 
++/** Monotonic time in milliseconds */
++double IHS_SessionChannelDataNow(void);
++
++/**
++ * When a frame was received completely, as IHS_SessionChannelDataNow. The current time if that isn't known anymore.
++ */
++double IHS_SessionChannelDataArrival(IHS_SessionChannelData *channel, uint16_t frameId);
++
+ size_t IHS_SessionChannelDataFrameHeaderParse(IHS_SessionDataFrameHeader *header, const IHS_Buffer *data);
+diff --git a/src/session/channels/video/CMakeLists.txt b/src/session/channels/video/CMakeLists.txt
+index 00649ae..89964bf 100644
+--- a/src/session/channels/video/CMakeLists.txt
++++ b/src/session/channels/video/CMakeLists.txt
+@@ -1,4 +1,5 @@
+ target_sources(ihslib PRIVATE
++        display_sync.c
+         frame_h264.c
+         frame_hevc.c
+         partial_frames.c
+diff --git a/src/session/channels/video/ch_data_video.c b/src/session/channels/video/ch_data_video.c
+index c189dd3..992653c 100644
+--- a/src/session/channels/video/ch_data_video.c
++++ b/src/session/channels/video/ch_data_video.c
+@@ -25,10 +25,12 @@
+ 
+ #include <math.h>
+ #include <stdlib.h>
++#include <unistd.h>
+ 
+ #include "session/channels/ch_data.h"
+ #include "ch_data_video.h"
+ #include "partial_frames.h"
++#include "display_sync.h"
+ 
+ #include "ihs_timer.h"
+ 
+@@ -61,6 +63,17 @@ typedef struct IHS_SessionChannelVideo {
+         IHS_Buffer buffer;
+         IHS_StreamVideoFrameFlag flags;
+     } frame;
++    /** Only exists while following the display. mutex guards everything below it */
++    struct {
++        IHS_Thread *watcher;
++        IHS_Mutex *mutex;
++        bool stop;
++        IHS_DisplaySync sync;
++        uint16_t lastFrameId;
++        /** For the log */
++        double reported, held, longest;
++        unsigned frames;
++    } display;
+     IHS_TimerTask *statsTimer;
+     IHS_Mutex *stateMutex;
+ } IHS_SessionChannelVideo;
+@@ -76,6 +89,16 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
+ 
+ static void DataStop(IHS_SessionChannel *channel);
+ 
++/**
++ * Wait until it's time to hand over a complete frame. Must be called without stateMutex held.
++ */
++static void WaitForDisplay(IHS_SessionChannel *channel, uint16_t frameId, double arrival);
++
++/** Thread that notices when the display takes a frame */
++static void WatchDisplay(void *context);
++
++static void StopWatchingDisplay(IHS_SessionChannelVideo *videoCh);
++
+ static size_t VideoFrameHeaderParse(IHS_VideoFrameHeader *header, const uint8_t *data);
+ 
+ /**
+@@ -297,6 +320,14 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
+     }
+ 
+     if (AssembleFrame(channel)) {
++        const double arrival = IHS_SessionChannelDataArrival((IHS_SessionChannelData *) channel, header->id);
++        if (channel->session->syncToDisplay && channel->session->callbacks.video &&
++            channel->session->callbacks.video->waiting) {
++            // Only this thread changes the assembled frame, so don't make the statistics wait too
++            IHS_MutexUnlock(videoCh->stateMutex);
++            WaitForDisplay(channel, header->id, arrival);
++            IHS_MutexLock(videoCh->stateMutex);
++        }
+         IHS_StreamVideoSubmitResult result = SubmitFrame(channel, &videoCh->frame.buffer, videoCh->frame.flags);
+         IHS_SessionReportVideoFrameComplete(channel->session, header->id,
+                                             result == IHS_StreamVideoSubmitOK ? IHS_VideoFrameResultDisplayed
+@@ -319,9 +350,89 @@ static void DataReceived(IHS_SessionChannel *channel, const IHS_SessionDataFrame
+     IHS_MutexUnlock(videoCh->stateMutex);
+ }
+ 
++static void WatchDisplay(void *context) {
++    IHS_SessionChannelVideo *videoCh = context;
++    IHS_Session *session = ((IHS_SessionChannel *) videoCh)->session;
++    int before = -1;
++    double beforeTime = 0;
++    for (;;) {
++        const int waiting = session->callbacks.video->waiting(session, session->callbackContexts.video);
++        const double now = IHS_SessionChannelDataNow();
++        IHS_MutexLock(videoCh->display.mutex);
++        const bool stop = videoCh->display.stop;
++        // If this thread didn't run for a while, it's unknown when exactly that happened
++        if (waiting >= 0 && waiting < before && now - beforeTime < 2.5) {
++            IHS_DisplaySyncRefresh(&videoCh->display.sync, (beforeTime + now) / 2);
++        }
++        IHS_MutexUnlock(videoCh->display.mutex);
++        if (stop) break;
++        before = waiting;
++        beforeTime = now;
++        // Don't waste time on a display that can't tell
++        usleep(waiting < 0 ? 20000 : 1000);
++    }
++}
++
++static void StopWatchingDisplay(IHS_SessionChannelVideo *videoCh) {
++    if (videoCh->display.watcher == NULL) return;
++    IHS_MutexLock(videoCh->display.mutex);
++    videoCh->display.stop = true;
++    IHS_MutexUnlock(videoCh->display.mutex);
++    IHS_ThreadJoin(videoCh->display.watcher);
++    IHS_MutexDestroy(videoCh->display.mutex);
++    videoCh->display.watcher = NULL;
++}
++
++static void WaitForDisplay(IHS_SessionChannel *channel, uint16_t frameId, double arrival) {
++    IHS_SessionChannelVideo *videoCh = (IHS_SessionChannelVideo *) channel;
++    IHS_Session *session = channel->session;
++    if (videoCh->display.watcher == NULL) {
++        // The first frame. Nothing is displayed yet, so there's nothing to follow.
++        videoCh->display.mutex = IHS_MutexCreate();
++        videoCh->display.lastFrameId = frameId;
++        videoCh->display.reported = arrival;
++        videoCh->display.watcher = IHS_ThreadCreate(WatchDisplay, "IHSDisplay", videoCh);
++        return;
++    }
++    IHS_DisplaySync *sync = &videoCh->display.sync;
++    IHS_MutexLock(videoCh->display.mutex);
++    const double now = IHS_SessionChannelDataNow();
++    const uint16_t frames = frameId - videoCh->display.lastFrameId;
++    videoCh->display.lastFrameId = frameId;
++    const bool ready = IHS_DisplaySyncReady(sync, now);
++    double wait = 0;
++    if (ready) {
++        wait = IHS_DisplaySyncNext(sync, frames, arrival, now);
++        const double held = now + wait - arrival;
++        videoCh->display.held += held;
++        videoCh->display.longest = fmax(videoCh->display.longest, held);
++        videoCh->display.frames++;
++    } else {
++        sync->started = false;
++    }
++    if (now - videoCh->display.reported >= 10000) {
++        IHS_SessionLog(session, IHS_LogLevelDebug, "Video",
++                       "Display sync: ready=%d moves=%d frames=%u late=%u skipped=%u held avg %d max %d us", ready,
++                       sync->moves, videoCh->display.frames, sync->late, sync->skipped,
++                       videoCh->display.frames ? (int) (videoCh->display.held * 1000 / videoCh->display.frames) : 0,
++                       (int) (videoCh->display.longest * 1000));
++        sync->late = sync->skipped = videoCh->display.frames = 0;
++        videoCh->display.held = videoCh->display.longest = 0;
++        videoCh->display.reported = now;
++    }
++    IHS_MutexUnlock(videoCh->display.mutex);
++    if (!ready) return;
++    if (wait > 0) usleep((useconds_t) (wait * 1000));
++    const int waiting = session->callbacks.video->waiting(session, session->callbackContexts.video);
++    IHS_MutexLock(videoCh->display.mutex);
++    IHS_DisplaySyncCheck(sync, waiting);
++    IHS_MutexUnlock(videoCh->display.mutex);
++}
++
+ static void DataStop(IHS_SessionChannel *channel) {
+     IHS_Session *session = channel->session;
+     IHS_SessionChannelVideo *videoCh = (IHS_SessionChannelVideo *) channel;
++    StopWatchingDisplay(videoCh);
+     if (videoCh->statsTimer != NULL) {
+         IHS_TimerTaskStop(videoCh->statsTimer);
+         videoCh->statsTimer = NULL;
+diff --git a/src/session/channels/video/display_sync.c b/src/session/channels/video/display_sync.c
+new file mode 100644
+index 0000000..6c53373
+--- /dev/null
++++ b/src/session/channels/video/display_sync.c
+@@ -0,0 +1,139 @@
++/*
++ *  _____  _   _  _____  _  _  _
++ * |_   _|| | | |/  ___|| |(_)| |     Steam
++ *   | |  | |_| |\ `--. | | _ | |__     In-Home
++ *   | |  |  _  | `--. \| || || '_ \      Streaming
++ *  _| |_ | | | |/\__/ /| || || |_) |       Library
++ *  \___/ \_| |_/\____/ |_||_||_.__/
++ *
++ * Copyright (c) 2022 Mariotaku <https://github.com/mariotaku>.
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 3 of the License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public License
++ * along with this program. If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++#include "display_sync.h"
++
++#include <math.h>
++
++/**
++ * Time from a refresh to the hand-over. On webOS 11, a frame handed over about 23 ms after a refresh may or may not be
++ * in time for the next but one. Earlier than this only adds delay. IHS_DisplaySyncCheck finds what suits others.
++ */
++#define HANDOVER_MS 18.0
++/** Frames held for at least a refresh and this long, for this much time, are held for longer than needed */
++#define SPARE_MS 5.0
++#define WINDOW_MS 1500.0
++/** After a stall it's obvious sooner */
++#define RECENT_FRAMES 10
++#define STALL_REFRESHES 1.7
++#define CHECK_FRAMES 120
++#define SETTLE_FRAMES 6
++/** Twice around */
++#define MAX_MOVES 8
++
++static void ResetHold(IHS_DisplaySync *sync, double nowMs) {
++    sync->shortest = sync->shortestBefore = sync->shortestRecent = INFINITY;
++    sync->recent = 0;
++    sync->windowStart = nowMs;
++}
++
++void IHS_DisplaySyncRefresh(IHS_DisplaySync *sync, double timeMs) {
++    const double count = sync->refreshes ? round((timeMs - sync->refresh) / sync->period) : 0;
++    if (sync->refreshes == 0 || count > 120 || sync->outliers > 20) {
++        sync->refresh = timeMs;
++        sync->period = 1000.0 / 60;
++        sync->refreshes = 1;
++        sync->outliers = 0;
++        return;
++    }
++    const double error = timeMs - sync->refresh - count * sync->period;
++    if (count < 1 || fabs(error) > 3) {
++        sync->outliers++;
++        return;
++    }
++    if (sync->outliers > 0) sync->outliers--;
++    if (sync->refreshes < 1000) sync->refreshes++;
++    sync->refresh += count * sync->period + error * (sync->refreshes < 60 ? 0.2 : 0.05);
++    sync->period = fmin(fmax(sync->period + error * 0.0005, 16.6), 16.75);
++}
++
++bool IHS_DisplaySyncReady(const IHS_DisplaySync *sync, double nowMs) {
++    return sync->moves < MAX_MOVES && sync->refreshes >= 60 && nowMs - sync->refresh < 1000;
++}
++
++/** First moment to hand over a frame that isn't before the given time */
++static double SlotFrom(const IHS_DisplaySync *sync, double timeMs) {
++    const double first = sync->refresh + HANDOVER_MS + sync->moves * sync->period / 4;
++    return first + ceil((timeMs - first) / sync->period) * sync->period;
++}
++
++double IHS_DisplaySyncNext(IHS_DisplaySync *sync, unsigned frames, double arrivalMs, double nowMs) {
++    double due = SlotFrom(sync, sync->due + (frames - 0.5) * sync->period);
++    if (frames != 1) sync->settling = SETTLE_FRAMES;
++    if (!sync->started || frames < 1 || frames > 3 || due - nowMs > 3 * sync->period) {
++        sync->started = true;
++        due = SlotFrom(sync, nowMs);
++        ResetHold(sync, nowMs);
++        sync->settling = SETTLE_FRAMES;
++    } else if (due < nowMs - 1) {
++        due = SlotFrom(sync, nowMs);
++        sync->late++;
++        sync->settling = SETTLE_FRAMES;
++    }
++
++    if (nowMs - sync->windowStart > WINDOW_MS) {
++        sync->shortestBefore = sync->shortest;
++        sync->shortest = INFINITY;
++        sync->windowStart = nowMs;
++    }
++    if (sync->recent == RECENT_FRAMES) {
++        sync->shortestRecent = INFINITY;
++        sync->recent = 0;
++    }
++    const double held = due - arrivalMs;
++    sync->shortest = fmin(sync->shortest, held);
++    sync->shortestRecent = fmin(sync->shortestRecent, held);
++    sync->recent++;
++    const bool tooLong = isfinite(sync->shortestBefore) &&
++                         fmin(sync->shortest, sync->shortestBefore) > sync->period + SPARE_MS;
++    const bool stalled = sync->recent == RECENT_FRAMES &&
++                         sync->shortestRecent > sync->period * STALL_REFRESHES + SPARE_MS;
++    if (tooLong || stalled) {
++        // Two frames in one refresh, so the display skips one
++        due -= sync->period;
++        sync->skipped++;
++        sync->settling = SETTLE_FRAMES;
++        ResetHold(sync, nowMs);
++    }
++    sync->due = due;
++    return due > nowMs ? due - nowMs : 0;
++}
++
++void IHS_DisplaySyncCheck(IHS_DisplaySync *sync, int waiting) {
++    if (waiting < 0) return;
++    const bool changed = waiting != sync->waiting;
++    sync->waiting = waiting;
++    if (sync->settling > 0) {
++        sync->settling--;
++        return;
++    }
++    sync->changes += changed;
++    if (++sync->checked < CHECK_FRAMES) return;
++    // Steady hand-overs should always find the same number of frames
++    if (sync->changes > CHECK_FRAMES / 10) {
++        sync->moves++;
++        sync->started = false;
++    }
++    sync->changes = sync->checked = 0;
++}
+diff --git a/src/session/channels/video/display_sync.h b/src/session/channels/video/display_sync.h
+new file mode 100644
+index 0000000..bfda29c
+--- /dev/null
++++ b/src/session/channels/video/display_sync.h
+@@ -0,0 +1,70 @@
++/*
++ *  _____  _   _  _____  _  _  _
++ * |_   _|| | | |/  ___|| |(_)| |     Steam
++ *   | |  | |_| |\ `--. | | _ | |__     In-Home
++ *   | |  |  _  | `--. \| || || '_ \      Streaming
++ *  _| |_ | | | |/\__/ /| || || |_) |       Library
++ *  \___/ \_| |_/\____/ |_||_||_.__/
++ *
++ * Copyright (c) 2022 Mariotaku <https://github.com/mariotaku>.
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 3 of the License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public License
++ * along with this program. If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++#pragma once
++
++#include <stdbool.h>
++
++/**
++ * Hands frames over at the same moment of every display refresh. Without it, the host's and the display's rates drift
++ * past each other, and for a few seconds each time small delays push frames back and forth between two refreshes.
++ *
++ * All times are in milliseconds. Starts zeroed.
++ */
++typedef struct IHS_DisplaySync {
++    /** Latest refresh, and the time between two of them */
++    double refresh, period;
++    int refreshes, outliers;
++    /** When the previous frame was due */
++    bool started;
++    double due;
++    /** Shortest time a frame was held: in the current and the previous window, and among the last few frames */
++    double shortest, shortestBefore, windowStart, shortestRecent;
++    int recent;
++    /** Quarters of a refresh the hand-over was moved by, because the display didn't take frames steadily */
++    int moves;
++    /** How often the number of waiting frames changed, and frames to leave out after an irregularity */
++    int waiting, changes, checked, settling;
++    /** For the log. The caller may reset them. */
++    unsigned late, skipped;
++} IHS_DisplaySync;
++
++/** The display took a frame at this time */
++void IHS_DisplaySyncRefresh(IHS_DisplaySync *sync, double timeMs);
++
++/** Whether the display has a steady rhythm to follow */
++bool IHS_DisplaySyncReady(const IHS_DisplaySync *sync, double nowMs);
++
++/**
++ * @param frames How many frames after the previous one this is
++ * @param arrivalMs When the frame was received completely
++ * @return Milliseconds to wait before handing over the frame
++ */
++double IHS_DisplaySyncNext(IHS_DisplaySync *sync, unsigned frames, double arrivalMs, double nowMs);
++
++/**
++ * Check that the hand-over suits this display, and move it if not. Call right before handing over a frame.
++ * @param waiting Number of earlier frames that still wait to be displayed
++ */
++void IHS_DisplaySyncCheck(IHS_DisplaySync *sync, int waiting);
+diff --git a/src/session/session_pri.h b/src/session/session_pri.h
+index 139a1bc..d0d0cfe 100644
+--- a/src/session/session_pri.h
++++ b/src/session/session_pri.h
+@@ -171,6 +171,8 @@ struct IHS_Session {
+     /* IHS_SessionConfig.keepPlayingAfterLoss, from the negotiation. */
+     bool keepPlayingAfterLoss;
+     IHS_TimerTask *livenessTask;
++    /** Set while negotiating, before the video channel starts */
++    bool syncToDisplay;
+     struct {
+         const IHS_StreamSessionCallbacks *session;
+         const IHS_StreamAudioCallbacks *audio;

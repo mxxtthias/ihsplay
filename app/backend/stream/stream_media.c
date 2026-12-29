@@ -1,8 +1,13 @@
 #include <stdlib.h>
+#ifdef __WEBOS__
+#include <dlfcn.h>
+#endif
 #include "stream_media.h"
 
 #include "ss4s.h"
 #include "stream_manager.h"
+#include "stream_manager_internal.h"
+#include "settings/app_settings.h"
 #include "app.h"
 #include "logging.h"
 #include "util/video/sps/include/sps_util.h"
@@ -47,6 +52,12 @@ struct stream_media_session_t {
     Uint32 pending_since;
     /* Current audio stream format for the overlay (guarded by lock). */
     int audio_channels, audio_sample_rate;
+
+    /* Held while the player is opened, closed or resized. playing is only true when it can be asked for its queue. */
+    SDL_mutex *player_lock;
+    bool playing;
+    /* Number of frames waiting in the TV's player, or NULL if it can't tell */
+    int (*queue_length)(int *length);
 };
 
 static int audio_start(IHS_Session *session, const IHS_StreamAudioConfig *config, void *context);
@@ -66,6 +77,12 @@ static IHS_StreamVideoSubmitResult video_submit(IHS_Session *session, IHS_Buffer
 
 static int video_set_capture_size(IHS_Session *session, int width, int height, void *context);
 
+static int video_waiting(IHS_Session *session, void *context);
+
+static void begin_player_change(stream_media_session_t *media_session);
+
+static void end_player_change(stream_media_session_t *media_session);
+
 static const IHS_StreamAudioCallbacks audio_callbacks = {
         .start = audio_start,
         .stop = audio_stop,
@@ -78,6 +95,7 @@ static const IHS_StreamVideoCallbacks video_callbacks = {
         .stop = video_stop,
         .submit = video_submit,
         .setCaptureSize = video_set_capture_size,
+        .waiting = video_waiting,
 };
 
 stream_media_session_t *stream_media_create(stream_manager_t *manager) {
@@ -85,6 +103,7 @@ stream_media_session_t *stream_media_create(stream_manager_t *manager) {
     media_session->manager = manager;
     media_session->lock = SDL_CreateMutex();
     media_session->audio_lock = SDL_CreateMutex();
+    media_session->player_lock = SDL_CreateMutex();
     media_session->player = SS4S_PlayerOpen();
     SS4S_PlayerSetWaitAudioVideoReady(media_session->player, true);
 
@@ -101,6 +120,7 @@ void stream_media_destroy(stream_media_session_t *media_session) {
     SS4S_PlayerClose(media_session->player);
     SDL_DestroyMutex(media_session->lock);
     SDL_DestroyMutex(media_session->audio_lock);
+    SDL_DestroyMutex(media_session->player_lock);
     free(media_session);
 }
 
@@ -319,7 +339,25 @@ static int video_start(IHS_Session *session, const IHS_StreamVideoConfig *config
     SDL_UnlockMutex(media_session->lock);
     /* The first picture waits on this: the NDL took about 270 ms on the 50UA7500 (webOS 25). */
     Uint32 open_start = SDL_GetTicks();
+    begin_player_change(media_session);
     int open_result = SS4S_PlayerVideoOpen(media_session->player, &info);
+#ifdef __WEBOS__
+    // Only the webOS 5+ player can say how many frames wait to be shown, which Smooth video needs
+    const char *driver = media_session->manager->app->settings->video_driver;
+    if (driver != NULL && strcmp(driver, "ndl-webos5") == 0) {
+        void *ndl = dlopen("libNDL_directmedia.so.1", RTLD_NOW | RTLD_NOLOAD);
+        if (ndl != NULL) {
+            media_session->queue_length = (int (*)(int *)) dlsym(ndl, "NDL_DirectVideoGetRenderBufferLength");
+            // The player keeps it loaded
+            dlclose(ndl);
+        }
+    }
+#endif
+    end_player_change(media_session);
+    commons_log_info("Media", "Smooth video support: %s (driver %s)",
+                     media_session->queue_length != NULL ? "yes" : "no",
+                     media_session->manager->app->settings->video_driver != NULL
+                     ? media_session->manager->app->settings->video_driver : "none");
     commons_log_info("Media", "Video decoder opened in %u ms (result %d)", SDL_GetTicks() - open_start, open_result);
     return open_result;
 }
@@ -327,7 +365,9 @@ static int video_start(IHS_Session *session, const IHS_StreamVideoConfig *config
 static void video_stop(IHS_Session *session, void *context) {
     (void) session;
     stream_media_session_t *media_session = (stream_media_session_t *) context;
+    begin_player_change(media_session);
     SS4S_PlayerVideoClose(media_session->player);
+    end_player_change(media_session);
 }
 
 static IHS_StreamVideoSubmitResult video_submit(IHS_Session *session, IHS_Buffer *data,
@@ -409,13 +449,18 @@ static IHS_StreamVideoSubmitResult video_submit(IHS_Session *session, IHS_Buffer
         media_session->video_info.height = height;
         commons_log_info("Media", "Applying size %d*%d on a keyframe after it held for %u ms", width, height,
                          (unsigned) VIDEO_SIZE_SETTLE_MS);
+        begin_player_change(media_session);
         SS4S_PlayerVideoSizeChanged(media_session->player, width, height);
+        end_player_change(media_session);
     }
     SDL_UnlockMutex(media_session->lock);
     SS4S_VideoFeedResult result = SS4S_PlayerVideoFeed(media_session->player, data->data + data->offset, data->size,
                                                        sflgs);
     switch (result) {
         case SS4S_VIDEO_FEED_OK:
+            SDL_LockMutex(media_session->player_lock);
+            media_session->playing = true;
+            SDL_UnlockMutex(media_session->player_lock);
             SDL_AtomicAdd(&media_session->video_frames, 1);
             SDL_AtomicAdd(&media_session->video_bytes, (int) data->size);
             return IHS_StreamVideoSubmitOK;
@@ -430,6 +475,30 @@ static IHS_StreamVideoSubmitResult video_submit(IHS_Session *session, IHS_Buffer
             SDL_AtomicAdd(&media_session->video_dropped, 1);
             return IHS_StreamVideoSubmitReportLost;
     }
+}
+
+static int video_waiting(IHS_Session *session, void *context) {
+    (void) session;
+    stream_media_session_t *media_session = (stream_media_session_t *) context;
+    int length = -1;
+    // Changing the player takes long, so don't wait for it
+    if (SDL_TryLockMutex(media_session->player_lock) != 0) {
+        return -1;
+    }
+    if (!media_session->playing || media_session->queue_length == NULL || media_session->queue_length(&length) != 0) {
+        length = -1;
+    }
+    SDL_UnlockMutex(media_session->player_lock);
+    return length;
+}
+
+static void begin_player_change(stream_media_session_t *media_session) {
+    SDL_LockMutex(media_session->player_lock);
+    media_session->playing = false;
+}
+
+static void end_player_change(stream_media_session_t *media_session) {
+    SDL_UnlockMutex(media_session->player_lock);
 }
 
 static int video_set_capture_size(IHS_Session *session, int width, int height, void *context) {

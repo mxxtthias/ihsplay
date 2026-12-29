@@ -144,7 +144,7 @@ get_target_property(SS4S_MODULE_LIBRARY_OUTPUT_DIRECTORY ss4s SS4S_MODULE_LIBRAR
 
 target_include_directories(ihsplay SYSTEM PRIVATE ${SDL2_INCLUDE_DIRS} ${OPUS_INCLUDE_DIRS} ${MBEDTLS_INCLUDE_DIRS})
 target_link_libraries(ihsplay PRIVATE ${SDL2_LIBRARIES} ${OPUS_LIBRARIES} Fontconfig::Fontconfig Freetype::Freetype
-        ${MBEDCRYPTO_LIBRARY})
+        ${MBEDCRYPTO_LIBRARY} ${CMAKE_DL_LIBS})
 
 if (TARGET_WEBOS)
     set(IHSPLAY_FEATURE_LIBCEC OFF)

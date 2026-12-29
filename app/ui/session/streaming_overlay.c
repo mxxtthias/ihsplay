@@ -1,3 +1,4 @@
+#include "backend/input_manager.h"
 #include "streaming_overlay.h"
 #include "lvgl/fonts/bootstrap-icons/symbols.h"
 
@@ -23,6 +24,7 @@ typedef struct streaming_overlay_fragment_t {
     lv_obj_t *quality_label;
     lv_obj_t *bars[STREAM_HISTORY_MAX];
     lv_obj_t *resume_btn;
+    lv_obj_t *mouse_btn;
     lv_obj_t *quit_btn;
     lv_timer_t *timer;
 } streaming_overlay_fragment_t;
@@ -80,6 +82,8 @@ static void center_text_ink(lv_obj_t *label, const lv_font_t *font) {
 }
 
 static void quit_clicked_cb(lv_event_t *e);
+
+static void mouse_clicked_cb(lv_event_t *e);
 
 static void action_key_cb(lv_event_t *e);
 
@@ -217,7 +221,24 @@ static void update_info(streaming_overlay_fragment_t *fragment) {
     update_quality(fragment);
 }
 
+/** Mouse mode is driven with a gamepad, so its button is only there while one is connected. */
+static void update_mouse_button(streaming_overlay_fragment_t *fragment) {
+    if (fragment->mouse_btn == NULL) {
+        return;
+    }
+    if (input_manager_sdl_gamepad_count(fragment->app->input_manager) > 0) {
+        lv_obj_clear_flag(fragment->mouse_btn, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    lv_group_t *group = lv_group_get_default();
+    if (group != NULL && lv_group_get_focused(group) == fragment->mouse_btn) {
+        lv_group_focus_obj(fragment->resume_btn);
+    }
+    lv_obj_add_flag(fragment->mouse_btn, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void stats_timer_cb(lv_timer_t *timer) {
+    update_mouse_button(timer->user_data);
     update_info(timer->user_data);
 }
 
@@ -339,7 +360,7 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_layout(actions, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(actions, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(actions, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_gap(actions, LV_DPX(16), 0);
+    lv_obj_set_style_pad_gap(actions, LV_DPX(10), 0);
     /* Buttons sit at the edge of this shrink-wrapped row: let their focus glow spill out. */
     lv_obj_add_flag(actions, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
@@ -347,9 +368,9 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
      * so the icon + text pair is always centered, whatever the text width. */
     lv_obj_t *resume = lv_btn_create(actions);
     lv_obj_set_size(resume, LV_SIZE_CONTENT, LV_DPX(52));
-    lv_obj_set_style_min_width(resume, LV_DPX(170), 0);
+    lv_obj_set_style_min_width(resume, 0, 0);
     lv_obj_set_style_radius(resume, LV_DPX(APP_RADIUS_BTN), 0);
-    lv_obj_set_style_pad_hor(resume, LV_DPX(26), 0);
+    lv_obj_set_style_pad_hor(resume, LV_DPX(16), 0);
     lv_obj_set_style_pad_ver(resume, 0, 0);
     lv_obj_set_style_pad_column(resume, LV_DPX(10), 0);
     lv_obj_set_flex_flow(resume, LV_FLEX_FLOW_ROW);
@@ -369,9 +390,34 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_label_set_text_static(resume_label, "Resume");
     fragment->resume_btn = resume;
 
+    lv_obj_t *mouse = lv_btn_create(actions);
+    lv_obj_set_size(mouse, LV_SIZE_CONTENT, LV_DPX(52));
+    lv_obj_set_style_min_width(mouse, 0, 0);
+    lv_obj_set_style_radius(mouse, LV_DPX(APP_RADIUS_BTN), 0);
+    lv_obj_set_style_pad_hor(mouse, LV_DPX(16), 0);
+    lv_obj_set_style_pad_ver(mouse, 0, 0);
+    lv_obj_set_style_pad_column(mouse, LV_DPX(10), 0);
+    lv_obj_set_flex_flow(mouse, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(mouse, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_clear_flag(mouse, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(mouse, mouse_clicked_cb, LV_EVENT_CLICKED, self);
+    lv_obj_add_event_cb(mouse, action_key_cb, LV_EVENT_KEY, self);
+    lv_obj_t *mouse_icon = lv_label_create(mouse);
+    lv_obj_set_style_text_font(mouse_icon, fragment->app->ui->iconfont.heading3, 0);
+    lv_obj_set_style_text_color(mouse_icon, lv_color_white(), 0);
+    lv_label_set_text_static(mouse_icon, BS_SYMBOL_WINDOW_DESKTOP);
+    center_icon_ink(mouse_icon, fragment->app->ui->iconfont.heading3, BS_SYMBOL_WINDOW_DESKTOP);
+    lv_obj_t *mouse_label = lv_label_create(mouse);
+    lv_obj_set_style_text_font(mouse_label, fragment->app->ui->font.heading3, 0);
+    lv_obj_set_style_text_color(mouse_label, lv_color_white(), 0);
+    center_text_ink(mouse_label, fragment->app->ui->font.heading3);
+    lv_label_set_text_static(mouse_label,
+                             stream_manager_is_mouse_mode(fragment->app->stream_manager) ? "Gamepad" : "Mouse");
+    fragment->mouse_btn = mouse;
+
     lv_obj_t *quit = lv_btn_create(actions);
     lv_obj_set_size(quit, LV_SIZE_CONTENT, LV_DPX(52));
-    lv_obj_set_style_min_width(quit, LV_DPX(190), 0);
+    lv_obj_set_style_min_width(quit, 0, 0);
     lv_obj_set_style_radius(quit, LV_DPX(APP_RADIUS_BTN), 0);
     lv_obj_set_style_bg_color(quit, lv_color_hex(APP_COLOR_DANGER), 0);
     lv_obj_set_style_bg_opa(quit, LV_OPA_COVER, 0);
@@ -379,7 +425,7 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_style_bg_color(quit, lv_color_hex(APP_COLOR_DANGER_FOCUS), LV_STATE_FOCUS_KEY);
     lv_obj_set_style_bg_opa(quit, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
     lv_obj_set_style_shadow_color(quit, lv_color_hex(APP_COLOR_DANGER_FOCUS), LV_STATE_FOCUS_KEY);
-    lv_obj_set_style_pad_hor(quit, LV_DPX(26), 0);
+    lv_obj_set_style_pad_hor(quit, LV_DPX(16), 0);
     lv_obj_set_style_pad_ver(quit, 0, 0);
     lv_obj_set_style_pad_column(quit, LV_DPX(10), 0);
     lv_obj_set_flex_flow(quit, LV_FLEX_FLOW_ROW);
@@ -405,6 +451,7 @@ static lv_obj_t *create_obj_cb(lv_fragment_t *self, lv_obj_t *container) {
 static void obj_created_cb(lv_fragment_t *self, lv_obj_t *obj) {
     LV_UNUSED(obj);
     streaming_overlay_fragment_t *fragment = (streaming_overlay_fragment_t *) self;
+    update_mouse_button(fragment);
     update_info(fragment);
     lv_group_t *group = lv_group_get_default();
     if (group != NULL && fragment->resume_btn != NULL) {
@@ -425,6 +472,7 @@ static void obj_will_delete_cb(lv_fragment_t *self, lv_obj_t *obj) {
     fragment->format_label = NULL;
     fragment->stats_label = NULL;
     fragment->resume_btn = NULL;
+    fragment->mouse_btn = NULL;
     fragment->quit_btn = NULL;
 }
 
@@ -437,11 +485,29 @@ static void action_key_cb(lv_event_t *e) {
     streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
     lv_obj_t *target = lv_event_get_current_target(e);
     uint32_t key = lv_event_get_key(e);
-    if (key == LV_KEY_RIGHT && target == fragment->resume_btn && fragment->quit_btn != NULL) {
-        lv_group_focus_obj(fragment->quit_btn);
-    } else if (key == LV_KEY_LEFT && target == fragment->quit_btn && fragment->resume_btn != NULL) {
-        lv_group_focus_obj(fragment->resume_btn);
+    // Left to right: Resume, Mouse, Disconnect
+    lv_obj_t *buttons[] = {fragment->resume_btn, fragment->mouse_btn, fragment->quit_btn};
+    int step = key == LV_KEY_RIGHT ? 1 : (key == LV_KEY_LEFT ? -1 : 0);
+    for (int i = 0; i < 3; i++) {
+        if (step == 0 || target != buttons[i]) {
+            continue;
+        }
+        // Skip the Mouse button while it is hidden
+        for (int next = i + step; next >= 0 && next < 3; next += step) {
+            if (buttons[next] != NULL && !lv_obj_has_flag(buttons[next], LV_OBJ_FLAG_HIDDEN)) {
+                lv_group_focus_obj(buttons[next]);
+                return;
+            }
+        }
+        return;
     }
+}
+
+static void mouse_clicked_cb(lv_event_t *e) {
+    streaming_overlay_fragment_t *fragment = lv_event_get_user_data(e);
+    stream_manager_t *manager = fragment->app->stream_manager;
+    stream_manager_set_mouse_mode(manager, !stream_manager_is_mouse_mode(manager));
+    stream_manager_set_overlay_opened(manager, false);
 }
 
 static void quit_clicked_cb(lv_event_t *e) {

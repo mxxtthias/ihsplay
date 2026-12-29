@@ -27,6 +27,9 @@ typedef struct stream_manager_callbacks_t {
     void (*overlay_progress)(int percentage, void *context);
 
     void (*overlay_progress_finished)(bool requested, void *context);
+
+    /** A controller event taken by mouse mode, so the game doesn't get it. */
+    void (*controller_input)(const SDL_Event *event, void *context);
 } stream_manager_listener_t;
 
 stream_manager_t *stream_manager_create(app_t *app);
@@ -74,6 +77,17 @@ bool stream_manager_set_overlay_opened(stream_manager_t *manager, bool opened);
 void stream_manager_set_capture_size(stream_manager_t *manager, int width, int height);
 
 bool stream_manager_is_active(const stream_manager_t *manager);
+
+/** In mouse mode, the controller moves the host's mouse instead of reaching the game. */
+void stream_manager_set_mouse_mode(stream_manager_t *manager, bool enabled);
+
+bool stream_manager_is_mouse_mode(const stream_manager_t *manager);
+
+/** Move the host's pointer to a position given in viewport pixels. */
+void stream_manager_send_mouse_position(stream_manager_t *manager, int x, int y);
+
+/** Last pointer position reported by the host, in viewport pixels. The result changes with every new report. */
+unsigned stream_manager_get_cursor(const stream_manager_t *manager, int *x, int *y);
 
 /** Copy the active media format (resolution, video codec, audio rate/channels) into info. */
 bool stream_manager_get_info(const stream_manager_t *manager, stream_media_info_t *info);

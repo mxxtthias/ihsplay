@@ -25,6 +25,7 @@ enum {
     ROW_CODEC,
     ROW_QUALITY,
     ROW_KEEP_PLAYING,
+    ROW_SMOOTH_VIDEO,
     ROW_SPEED_TEST,
     ROW_RESET,
     ROW_COUNT,
@@ -108,6 +109,8 @@ static void update_labels(basic_fragment *fragment) {
     settings_kv_row_set_value(fragment->rows[ROW_QUALITY], quality_choices[quality_index(settings->quality)].name);
     settings_kv_row_set_value(fragment->rows[ROW_KEEP_PLAYING],
                               settings->keep_playing_after_loss ? "Keep playing" : "Freeze");
+    settings_kv_row_set_value(fragment->rows[ROW_SMOOTH_VIDEO],
+                              !settings->smooth_video ? "Off" : (settings->max_fps == 30 ? "Needs 60 fps" : "On"));
 }
 
 static void set_status(basic_fragment *fragment, const char *text) {
@@ -236,6 +239,9 @@ static void row_clicked(lv_event_t *e) {
         case ROW_KEEP_PLAYING:
             change_keep_playing(fragment);
             break;
+        case ROW_SMOOTH_VIDEO:
+            settings->smooth_video = !settings->smooth_video;
+            break;
         case ROW_SPEED_TEST:
             start_speed_test(fragment);
             return;
@@ -318,6 +324,7 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     fragment->rows[ROW_CODEC] = settings_kv_row_create(list, "Video codec", "");
     fragment->rows[ROW_QUALITY] = settings_kv_row_create(list, "Picture quality", "");
     fragment->rows[ROW_KEEP_PLAYING] = settings_kv_row_create(list, "After packet loss", "");
+    fragment->rows[ROW_SMOOTH_VIDEO] = settings_kv_row_create(list, "Smooth video (adds delay)", "");
     fragment->rows[ROW_SPEED_TEST] = settings_kv_row_create(list, "Connection speed test", "Run test");
     fragment->rows[ROW_RESET] = settings_kv_row_create(list, "Reset settings", "Reset");
     update_labels(fragment);
